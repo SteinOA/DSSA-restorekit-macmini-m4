@@ -1,0 +1,44 @@
+name: Synthetic identity tests
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'engine/crates/restorekit-sys/vendor/usbmuxd/src/restore_identity.h'
+      - 'engine/crates/restorekit-sys/vendor/usbmuxd/tests/**'
+      - 'tests/target_identity_*'
+      - 'tests/run-windows-engine.cmd'
+      - '.github/workflows/identity-tests.yml'
+permissions:
+  contents: read
+jobs:
+  linux:
+    timeout-minutes: 5
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [gcc, clang]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Compile and run pure-data tests with sanitizers
+        env:
+          CC: ${{ matrix.compiler }}
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: |
+          "$CC" -std=c11 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer engine/crates/restorekit-sys/vendor/usbmuxd/tests/restore_identity_fixtures.c -o fixtures
+          "$CC" -std=c11 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer tests/target_identity_oracle.c -o oracle
+          ./fixtures
+          ./oracle
+  windows:
+    timeout-minutes: 5
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Compile and run pure-data tests using MSVC
+        shell: cmd
+        run: call tests\run-windows-engine.cmd

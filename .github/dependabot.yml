@@ -1,13 +1,12 @@
 version: 2
 updates:
+  # Bare den generelle kildekoden i engine/. Arkivet i source/ er frosset
+  # og skal ikke få oppdateringsforslag.
   - package-ecosystem: "cargo"
     directories:
-      - "/source"
-      - "/source/apps/desktop/src-tauri"
-      - "/source/crates/dongle-lite-boot"
-      - "/source/crates/dongle-lite-fw"
+      - "/engine"
     schedule:
-      interval: "weekly"
+      interval: "monthly"
     open-pull-requests-limit: 3
     groups:
       rust-dependencies:
@@ -15,13 +14,5 @@ updates:
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      interval: "weekly"
+      interval: "monthly"
     open-pull-requests-limit: 3
-  - package-ecosystem: "npm"
-    directory: "/source"
-    schedule:
-      interval: "weekly"
-    open-pull-requests-limit: 3
-    groups:
-      javascript-dependencies:
-        patterns: ["*"]

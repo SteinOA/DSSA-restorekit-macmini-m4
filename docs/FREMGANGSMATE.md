@@ -6,11 +6,11 @@ Denne veiledningen beskriver fremgangsmåten som ga en vellykket gjenoppretting 
 
 ## Velg riktig kodegrunnlag
 
-[DSSA-Mac-mini-M4-Restore](https://github.com/SteinOA/DSSA-Mac-mini-M4-Restore) inneholder allerede en generalisert utviklingsutgave. For et nytt teknisk forsøk er den et mer naturlig utgangspunkt enn å endre alle personverdiene i dette historiske arkivet. Les [startveiledningen](https://github.com/SteinOA/DSSA-Mac-mini-M4-Restore/blob/main/docs/START-HERE.md) og [byggeveiledningen](https://github.com/SteinOA/DSSA-Mac-mini-M4-Restore/blob/main/docs/BUILD.md) der.
+Mappen `engine/` i dette repoet inneholder den generaliserte utviklingsutgaven. For et nytt teknisk forsøk er den et mer naturlig utgangspunkt enn å endre alle personverdiene i arkivet under `source/`. Les [startveiledningen](START-HERE.md), [prosedyren](PROCEDURE.md) og [byggeveiledningen](BUILD.md).
 
 Den generaliserte Windows-utgaven krever både initial kontroller-ECID (`--ecid`) og tilhørende SoC-ECID (`--target-soc-ecid`), samt lokal `--ipsw`. Disse to identitetene er forskjellige og må verifiseres som tilhørende samme Mac. Automatisk innhenting av dette paret og en ferdig driverinstallasjon/opprydding er ikke implementert. Utgaven er ikke fysisk validert på en ny Mac.
 
-Trinnene nedenfor forklarer det vellykkede originalforsøket. Filstiene og kommandoformen gjelder dette arkivet; bruk byggeveiledning og CLI-hjelp fra den generaliserte utgaven hvis du velger den.
+Trinnene nedenfor forklarer det vellykkede originalforsøket. Filstiene og kommandoformen gjelder arkivet under `source/`; bruk byggeveiledning og CLI-hjelp fra den generaliserte utgaven hvis du velger den.
 
 ## 1. Før SSD-bytte: sikkerhetskopi og Apple-konto
 
@@ -33,7 +33,7 @@ git clone https://github.com/SteinOA/DSSA-restorekit-macmini-m4.git C:\src\dssa-
 Set-Location C:\src\dssa-restorekit
 ```
 
-Les [BUILD.md](../BUILD.md) for MSYS2 UCRT64, GNU-host Rust og nødvendige byggverktøy. Vendor-koden i `source/` inneholder lokale endringer; ikke erstatt den med nye submoduler. `archives/source-snapshot.zip` og `source-manifest.json` dokumenterer den opprinnelige kildekopien.
+Les [BUILD-ARCHIVE.md](BUILD-ARCHIVE.md) for MSYS2 UCRT64, GNU-host Rust og nødvendige byggverktøy. Vendor-koden i `source/` inneholder lokale endringer; ikke erstatt den med nye submoduler. `archives/source-snapshot.zip` og `source-manifest.json` dokumenterer den opprinnelige kildekopien.
 
 Firmwarefilen som ble brukt, var `UniversalMac_15.6.1_24G90_Restore.ipsw`. [Firmwaremetadata](firmware-metadata.json) inneholder Apples nedlastingsadresse, filstørrelse og kontrollsummer. Feltet `signed: true` er historisk og bekrefter ikke dagens signeringsstatus. En annen macOS-versjon er ikke automatisk validert av dette forsøket.
 
@@ -65,7 +65,7 @@ Søk gjennom kildekode og skript etter de gamle identitetsverdiene før bygging.
 
 ## 4. Bygg og kontroller programmet
 
-Følg byggekommandoene i [BUILD.md](../BUILD.md) i MSYS2 UCRT64. Bruk et rent byggemiljø; gamle native biblioteker kan ellers gjenbrukes. `--offline` forutsetter at Rust-avhengighetene allerede finnes i lokal cache.
+Følg byggekommandoene i [BUILD-ARCHIVE.md](BUILD-ARCHIVE.md) i MSYS2 UCRT64. Bruk et rent byggemiljø; gamle native biblioteker kan ellers gjenbrukes. `--offline` forutsetter at Rust-avhengighetene allerede finnes i lokal cache.
 
 To egenskaper er sentrale i denne løsningen:
 
@@ -74,7 +74,7 @@ To egenskaper er sentrale i denne løsningen:
 
 [Portrettelsen](NATIVE-PORT-RETTELSE.txt) forklarer hvorfor den faktiske C-klienten må bruke port 27016, og hvorfor en separat Rust-socket-test ikke var tilstrekkelig.
 
-Kjør identitets-/regresjonstestene fra BUILD.md. Kontroller deretter CLI og mux i separate prosesser, med programstien fra ditt bygg:
+Kjør identitets-/regresjonstestene fra BUILD-ARCHIVE.md. Kontroller deretter CLI og mux i separate prosesser, med programstien fra ditt bygg:
 
 ```powershell
 & $restoreExe --help

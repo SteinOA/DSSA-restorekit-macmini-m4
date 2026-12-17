@@ -1,0 +1,73 @@
+{
+  "Scope": "Private DSSA engineering pilot; integrated source with pure tests, no physical restore",
+  "Flags": "-std=c11 -Wall -Wextra -Werror -O2",
+  "Results": [
+    {
+      "Name": "fixtures",
+      "CompileExit": 0,
+      "RunExit": 0,
+      "Output": "dynamic restore identity fixtures passed: two synthetic targets, no USB access"
+    },
+    {
+      "Name": "oracle",
+      "CompileExit": 0,
+      "RunExit": 0,
+      "Output": "independent synthetic identity oracle passed: accepted=12394 rejected=47606 cases=60000"
+    }
+  ],
+  "SyntheticEcids": [
+    "0123456789ABCDEF",
+    "FEDCBA9876543210"
+  ],
+  "OracleCases": 60000,
+  "Accepted": 12394,
+  "Rejected": 47606,
+  "HardwareCalls": 0,
+  "DriverOrTrustChanges": 0,
+  "OriginalKnownGoodSourceModified": false,
+  "NoPhysicalRestoreTestPerformed": true,
+  "IntegrationStatus": "usb.c, Rust/CFFI and Windows CLI integrated; explicit F014 controller + distinct known SoC target + local IPSW required",
+  "PatchSequence": {
+    "Patches": 8,
+    "ExitCodes": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "FuzzRequired": false,
+    "DisposableCopyLog": "work/patch-sequence-check/results.json"
+  },
+  "WindowsGccSyntax": {
+    "NativeIdevicerestore": 0,
+    "PrivateUsbmuxdUsb": 0,
+    "Headers": "read-only prior native staging dependencies"
+  },
+  "FreshCandidateBuild": "PASS exit0; fresh candidate native dependencies, final release relink exit0",
+  "RustGuardTests": {
+    "ExitCode": 0,
+    "Passed": 6,
+    "Names": [
+      "restore::dssa_target_tests::native_start_rejects_unarmed_or_identical_targets_before_discovery",
+      "restore::dssa_target_tests::portdfu_policy_rejects_cross_stage_and_wrong_model",
+      "restore::dssa_target_tests::rejects_missing_or_zero_target_before_private_mux_start",
+      "restore::dssa_target_tests::rejects_zero_initial_identity_before_private_mux_start",
+      "commands::restore::dssa_cli_target_tests::refuses_implicit_firmware_before_device_discovery",
+      "commands::restore::dssa_cli_target_tests::refuses_unselected_targets_before_device_discovery"
+    ]
+  },
+  "BenignCliChecks": {
+    "Passed": 5,
+    "Evidence": "work/cli-validation.json"
+  },
+  "NativeBackend": {
+    "Host": "x86_64-w64-mingw32",
+    "DeviceIoControl": true,
+    "SetupDi": true,
+    "LibusbImports": false
+  }
+}

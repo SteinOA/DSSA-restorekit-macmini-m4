@@ -1,0 +1,34 @@
+{
+  "Case": "DSSA-M4-2TB-15.6.1",
+  "Date": "2026-10-24",
+  "Target": "Mac mini M4 (2024), Mac16,10 / j773gap",
+  "ReplacementModule": {
+    "CapacityTB": 2,
+    "Product": "SSD expansion module for Mac mini M4",
+    "Supplier": "Expand Mac mini",
+    "Operator": "Fyde Innovations LTD",
+    "NandManufacturer": "Not stated on invoice"
+  },
+  "Host": "Native Windows x64",
+  "IPSW": "UniversalMac_15.6.1_24G90_Restore.ipsw",
+  "OriginalSuccessfulProgramSHA256": "B59206BC8E7046FF696A87DF029BD919BCD6659E06E82D11DD940F67126D2F93",
+  "NativeRestoreSeconds": 655,
+  "NativeExitCode": 0,
+  "FinalDeviceStatus": "Restore Finished",
+  "CompletedCheckpoints": 133,
+  "CompletedCheckpointFailures": 0,
+  "AutomaticRestoreRetries": 0,
+  "DriverRebindingsDuringRestore": 0,
+  "BootEvidence": "Owner photos of keyboard/mouse Setup Assistant; owner reported language/user setup and audio",
+  "Cleanup": {
+    "Success": true,
+    "RestoreKitPackagesRemaining": 0,
+    "UnexpectedDriverPackagesDeleted": 0,
+    "AppleDriverChanges": 0,
+    "TemporaryCertificatesRemaining": 0,
+    "PrivateKeyStillExists": false,
+    "AppleServiceRetained": true,
+    "RealTimeAndTamperProtectionEnabled": true
+  },
+  "Scope": "One successful physical case with the original personalized build. The generalized evaluation source is a later revision and has not been physically restored."
+}

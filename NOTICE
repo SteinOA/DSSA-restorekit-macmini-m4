@@ -1,0 +1,22 @@
+DSSA — Mac mini M4 restore from Windows
+Evaluation packaging and DSSA modifications: Copyright 2026 Stein Aune / DSSA.
+
+Based on RestoreKit v0.5.13 by Frank Chiarulli Jr.
+Upstream: https://github.com/fcjr/restorekit
+Source baseline commit: 3cf86558a2f721ff956c99eebc132a022291ddb5
+
+The RestoreKit source retains its Apache-2.0 license and original notices.
+All bundled native-library copyright and license notices remain in engine/.
+See engine/NOTICE for the dependency and per-platform licensing summary.
+DSSA modifications to RestoreKit Rust source and evaluation documentation
+are provided under Apache-2.0. Modifications to vendored libraries retain
+the respective library's existing license terms.
+
+The Windows combined executable statically links GPL-3.0-or-later usbmuxd;
+any such combined binary is conveyed under GPL-3.0-compatible terms, with
+its corresponding source and the applicable license/relinking obligations.
+LICENSE contains the GPL version 3 text for that combined work; it does
+not relicense upstream files or remove their original copyright notices.
+
+This public evaluation package distributes source and tests, not a
+compiled executable, firmware, driver CAT, signing certificate or key.
