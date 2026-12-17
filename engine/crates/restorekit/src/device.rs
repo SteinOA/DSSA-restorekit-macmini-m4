@@ -864,7 +864,7 @@ fn ecid_from_usb_serial(serial: &str) -> Option<u64> {
 
 // Port DFU encodes the SoC CPID and board ID in the controller's 64-bit
 // BDID. Match libirecovery's irecv_devices_get_device_by_client decoding.
-fn parse_port_dfu_serial(serial: &str) -> Option<(u16, u8, u64, Option<String>, Option<String>)> {
+pub(crate) fn parse_port_dfu_serial(serial: &str) -> Option<(u16, u8, u64, Option<String>, Option<String>)> {
     let field = |key: &str| serial.split_whitespace().find_map(|f| {
         let (k, v) = f.split_once(':')?;
         (k == key).then_some(v)

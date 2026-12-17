@@ -1,0 +1,181 @@
+--- a/src/common.h
++++ b/src/common.h
+@@ -91,7 +91,11 @@
+ 	char* tss_url;
+ 	plist_t version_data;
+ 	uint64_t ecid;
+-	uint64_t target_soc_ecid; /* Explicit Windows DSSA session target. */
++	/* Windows DSSA: judges each arriving device, and decides at the stop before erasing. */
++	int (*dssa_on_device)(int mode, unsigned int cpid, unsigned int bdid, uint64_t ecid, void* userdata);
++	int (*dssa_gate)(uint64_t ecid, void* userdata);
++	void* dssa_userdata;
++	int dssa_gate_passed;
+ 	unsigned char* nonce;
+ 	int nonce_size;
+ 	int image4supported;
+--- a/src/idevicerestore.c
++++ b/src/idevicerestore.c
+@@ -299,22 +299,32 @@
+ {
+ 	struct idevicerestore_client_t *client = (struct idevicerestore_client_t*)userdata;
+ 	if (event->type == IRECV_DEVICE_ADD) {
+-        // A distinct initial identity must be the selected PortDFU controller;
+-        // do not upload to unrelated ordinary DFU A while final policy pins B.
+-        if (client->target_soc_ecid && client->ecid != client->target_soc_ecid &&
+-            event->mode != IRECV_K_PORT_DFU_MODE) return;
+-		if (!client->target_soc_ecid && !client->udid && !client->ecid) {
++		// After the gate the erase is running, and a stray arrival must not stop it.
++		if (client->dssa_on_device && client->dssa_gate_passed) {
++			// Nothing to decide.
++		} else if (client->dssa_on_device) {
++			// PortDFU packs the SoC's CPID and board ID into its BDID field.
++			unsigned int cpid = event->device_info->cpid;
++			unsigned int bdid = event->device_info->bdid;
++			if (event->mode == IRECV_K_PORT_DFU_MODE) {
++				cpid = (bdid >> 8) & 0xffff;
++				bdid = (bdid >> 24) & 0xff;
++			}
++			if (client->dssa_on_device(event->mode, cpid, bdid, event->device_info->ecid, client->dssa_userdata) != 1) {
++				mutex_lock(&client->device_event_mutex);
++				client->flags |= FLAG_QUIT;
++				cond_signal(&client->device_event_cond);
++				mutex_unlock(&client->device_event_mutex);
++				return;
++			}
++			// An accepted device after PortDFU is the pinned SoC, even if it
++			// arrives before the controller's disconnect event.
++			if (event->mode != IRECV_K_PORT_DFU_MODE) {
++				client->ecid = event->device_info->ecid;
++			}
++		} else if (!client->udid && !client->ecid) {
+ 			client->ecid = event->device_info->ecid;
+ 		}
+-        if (client->target_soc_ecid) {
+-            unsigned int cpid = event->device_info->cpid;
+-            unsigned int bdid = event->device_info->bdid;
+-            if (event->mode == IRECV_K_PORT_DFU_MODE) {
+-                cpid = (bdid >> 8) & 0xffff;
+-                bdid = (bdid >> 24) & 0xff;
+-            }
+-            if (cpid != 0x8132 || bdid != 0x2a) return;
+-        }
+ 		if (client->ecid && event->device_info->ecid == client->ecid) {
+ 			mutex_lock(&client->device_event_mutex);
+ 			switch (event->mode) {
+@@ -350,10 +360,11 @@
+ 			client->mode = MODE_UNKNOWN;
+ 			logger(LL_DEBUG, "%s: device %016" PRIx64 " (udid: %s) disconnected\n", __func__, client->ecid, (client->udid) ? client->udid : "N/A");
+ 			if (event->mode == IRECV_K_PORT_DFU_MODE) {
+-                // PortDFU's controller is a different identity. The DSSA session
+-                // pins its independently supplied SoC ECID instead of adopting
+-                // the next arbitrary Apple ADD event.
+-				client->ecid = client->target_soc_ecid;
++				// We have to reset the ECID here if a port DFU device disconnects,
++				// because when the device reconnects in a different mode, it will
++				// have the actual device ECID. With DSSA hooks only a device the
++				// target policy accepts can take its place.
++				client->ecid = 0;
+ 			}
+ 			cond_signal(&client->device_event_cond);
+ 			mutex_unlock(&client->device_event_mutex);
+@@ -375,6 +386,28 @@
+ #endif
+ }
+ 
++#ifdef _WIN32
++/* The last stop before erasing. No lock is held during the gate, because it
++ * waits for the user. Anything but an explicit continue means stop. */
++static int dssa_restore_gate(struct idevicerestore_client_t* client)
++{
++	uint64_t ecid = client->ecid;
++	int proceed = client->dssa_gate(ecid, client->dssa_userdata) == 1;
++	mutex_lock(&client->device_event_mutex);
++	proceed = proceed && client->mode == MODE_RECOVERY && client->ecid == ecid && !(client->flags & FLAG_QUIT);
++	mutex_unlock(&client->device_event_mutex);
++	if (proceed) {
++		client->dssa_gate_passed = 1;
++		return 0;
++	}
++	logger(LL_WARNING, "Stopped before erasing. Trying to restore auto-boot.\n");
++	if (client->mode == MODE_RECOVERY && client->recovery && client->recovery->client) {
++		recovery_set_autoboot(client, 1);
++	}
++	return -1;
++}
++#endif
++
+ int idevicerestore_start(struct idevicerestore_client_t* client)
+ {
+ 	int tss_enabled = 0;
+@@ -387,8 +420,8 @@
+ #ifdef _WIN32
+     /* The DSSA Windows entry point never permits the upstream zero-ECID
+      * discovery fallback, including for direct CFFI callers. */
+-    if (!client->ecid || !client->target_soc_ecid || client->ecid == client->target_soc_ecid) {
+-        logger(LL_ERROR, "DSSA requires explicit distinct controller and SoC ECIDs before device discovery.\n");
++    if (!client->ecid || !client->dssa_on_device || !client->dssa_gate) {
++        logger(LL_ERROR, "DSSA requires a controller ECID, a target policy and an erase gate before device discovery.\n");
+         return -1;
+     }
+ #endif
+@@ -1564,6 +1597,13 @@
+ 
+ 	// now finally do the magic to put the device into restore mode
+ 	if (client->mode == MODE_RECOVERY) {
++#ifdef _WIN32
++		if (dssa_restore_gate(client) != 0) {
++			if (client->tss)
++				plist_free(client->tss);
++			return -2;
++		}
++#endif
+ 		if (recovery_enter_restore(client, build_identity) < 0) {
+ 			logger(LL_ERROR, "Unable to place device into restore mode\n");
+ 			if (client->tss)
+@@ -1597,6 +1637,12 @@
+ 			logger(LL_INFO, "Device is now in restore mode. Exiting as requested.\n");
+ 			return 0;
+ 		}
++#ifdef _WIN32
++		if (!client->dssa_gate_passed) {
++			logger(LL_ERROR, "Refusing to erase: the stop before erasing was not passed.\n");
++			return -1;
++		}
++#endif
+ 		client->ignore_device_add_events = 1;
+ 		logger(LL_INFO, "About to restore device... \n");
+ 		result = restore_device(client, build_identity);
+@@ -1711,9 +1757,15 @@
+ 	free(client);
+ }
+ 
+-void idevicerestore_set_target_soc_ecid(struct idevicerestore_client_t* client, uint64_t ecid)
++void idevicerestore_set_dssa_hooks(struct idevicerestore_client_t* client,
++	int (*on_device)(int mode, unsigned int cpid, unsigned int bdid, uint64_t ecid, void* userdata),
++	int (*gate)(uint64_t ecid, void* userdata), void* userdata)
+ {
+-    if (client) client->target_soc_ecid = ecid;
++	if (client) {
++		client->dssa_on_device = on_device;
++		client->dssa_gate = gate;
++		client->dssa_userdata = userdata;
++	}
+ }
+ 
+ void idevicerestore_set_ecid(struct idevicerestore_client_t* client, uint64_t ecid)
+--- a/src/idevicerestore.h
++++ b/src/idevicerestore.h
+@@ -80,8 +80,11 @@
+ struct idevicerestore_client_t* idevicerestore_client_new(void);
+ void idevicerestore_client_free(struct idevicerestore_client_t* client);
+ 
+-/* DSSA: explicit SoC ECID; set before start, never derived from an arbitrary ADD. */
+-void idevicerestore_set_target_soc_ecid(struct idevicerestore_client_t* client, uint64_t ecid);
++/* DSSA: on_device returns 1 to accept an arriving device and pin it, anything else stops.
++ * gate is called without locks before erasing, and only 1 continues. */
++void idevicerestore_set_dssa_hooks(struct idevicerestore_client_t* client,
++	int (*on_device)(int mode, unsigned int cpid, unsigned int bdid, uint64_t ecid, void* userdata),
++	int (*gate)(uint64_t ecid, void* userdata), void* userdata);
+ void idevicerestore_set_ecid(struct idevicerestore_client_t* client, uint64_t ecid);
+ void idevicerestore_set_udid(struct idevicerestore_client_t* client, const char* udid);
+ void idevicerestore_set_flags(struct idevicerestore_client_t* client, int flags);

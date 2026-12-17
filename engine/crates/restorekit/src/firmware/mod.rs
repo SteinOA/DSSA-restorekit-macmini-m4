@@ -7,6 +7,7 @@
 
 mod cache;
 mod download;
+mod pin;
 mod resolve;
 
 use std::time::Duration;
@@ -17,6 +18,7 @@ use crate::error::{Error, Result};
 
 pub use cache::{cache_path, cached, default_cache_dir};
 pub use download::download;
+pub use pin::{verify_pinned, PINNED_BUILD, PINNED_SHA256, PINNED_SIZE};
 pub use resolve::resolve;
 
 /// Resolved firmware metadata for a specific Mac model.

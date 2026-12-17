@@ -1,10 +1,16 @@
 use std::ffi::{c_void, CString};
+#[cfg(target_os = "windows")]
+use std::ffi::{c_int, c_uint};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use restorekit_sys as sys;
 
+#[cfg(target_os = "windows")]
+use crate::bus_guard::NusbBus;
 use crate::error::{Error, Result};
+#[cfg(target_os = "windows")]
+use crate::pilot::{GateDecision, Session, Stop};
 use crate::progress::{Event, ProgressFn};
 
 /// How to restore the target.
@@ -169,6 +175,7 @@ unsafe extern "C" fn progress_trampoline(step: i32, step_progress: f64, userdata
 /// dropped USB write/read mid-transfer). Non-transport failures never retry.
 /// A flaky USB-2 link can fully drop the device off the bus mid-ASR; each
 /// attempt restarts from device detection, so allow a few of them.
+#[cfg_attr(target_os = "windows", allow(dead_code))]
 const RESTORE_ATTEMPTS: u32 = 5;
 
 /// Pause between attempts, giving the target time to settle back into a
@@ -176,11 +183,13 @@ const RESTORE_ATTEMPTS: u32 = 5;
 /// disconnect reboots the Mac, which then falls back to DFU; 5s was too short
 /// for that cycle, leaving the retry to fail with "Unable to discover device
 /// mode" before the device reappeared.
+#[cfg_attr(target_os = "windows", allow(dead_code))]
 const RESTORE_RETRY_DELAY: std::time::Duration = std::time::Duration::from_secs(20);
 
 /// Whether a failed restore is worth retrying: the log tail indicates the
 /// device connection dropped mid-transfer rather than a real restore error
 /// (bad firmware, TSS rejection, ...).
+#[cfg_attr(target_os = "windows", allow(dead_code))]
 fn is_transient_failure(err: &Error) -> bool {
     const MARKERS: &[&str] = &[
         // libimobiledevice property-list-service short write (e.g. -256).
@@ -270,122 +279,176 @@ pub fn probe_private_mux(progress: ProgressFn) -> Result<()> {
 /// Run a restore against the DFU device with the given ECID, streaming progress.
 ///
 /// This links libidevicerestore statically; there is no external binary.
-/// Windows runs one attempt using native Apple DFU/KIS and a private final-stage mux. Other hosts
-/// can retry transient transport failures from device detection.
-/// The legacy entry point refuses Windows restores because it has no explicit
-/// SoC identity parameter; Windows callers must use `restore_with_target`.
+/// Retries transient transport failures from device detection. Windows refuses
+/// this entry point, because restores there go through [`pilot_restore`].
 pub fn restore(
     ipsw: &Path, ecid: u64, cache_dir: Option<&Path>, mode: Mode,
     verbose: bool, progress: ProgressFn,
 ) -> Result<Obliteration> {
-    restore_with_target(ipsw, ecid, None, cache_dir, mode, verbose, progress)
-}
-
-/// Pure target preflight for the Windows engineering pilot, with no USB calls.
-/// Only the proven Mac16,10 PortDFU entry and distinct, explicit identities qualify.
-pub fn validate_pilot_initial(pid: u16, cpid: u16, bdid: u8, controller: u64, soc: u64) -> Result<()> {
-    if pid != 0xf014 || cpid != 0x8132 || bdid != 0x2a || controller == 0 || soc == 0 || controller == soc {
-        return Err(Error::Usb("DSSA pilot requires an M4 Mac mini PortDFU controller (PID F014) and a distinct nonzero SoC ECID".into()));
+    #[cfg(target_os = "windows")]
+    {
+        let _ = (ipsw, ecid, cache_dir, mode, verbose, progress);
+        Err(Error::Usb("Windows restores go through `restorekit dssa restore`".into()))
     }
-    Ok(())
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _guard = RESTORE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+
+        // On Linux, start the embedded usbmuxd server so idevicerestore
+        // can reach USB devices (restore mode) without an external daemon — unless a
+        // parent process already started a shared one (parallel restores), which we
+        // then reuse via the inherited USBMUXD_SOCKET_ADDRESS.
+        #[cfg(target_os = "linux")]
+        let _usbmuxd = if std::env::var_os("RESTOREKIT_SHARED_USBMUXD").is_some() {
+            None
+        } else {
+            Some(crate::usbmuxd::UsbmuxdGuard::start(progress)?)
+        };
+
+        // Port DFU's controller ECID changes to the SoC ECID during the first
+        // native pass. A retry must rediscover the target instead of pinning the
+        // now-disconnected controller. Return a failure to the caller in that case.
+        let max_attempts = {
+            let port_dfu = crate::device::list()
+                .map(|devices| devices.iter().any(|d| d.ecid == Some(ecid) && d.usb.pid == 0xf014))
+                .unwrap_or(false);
+            if port_dfu { 1 } else { RESTORE_ATTEMPTS }
+        };
+        let mut attempt = 1;
+        loop {
+            match restore_attempt(ipsw, ecid, cache_dir, mode, verbose, None, progress) {
+                Ok(obliteration) => {
+                    // The worker already emitted the Obliteration event (it fires on
+                    // failure too); just close out the successful run.
+                    progress(Event::Done);
+                    return Ok(obliteration);
+                }
+                Err(e) if attempt < max_attempts && is_transient_failure(&e) => {
+                    progress(Event::RestoreRetrying {
+                        attempt,
+                        max_attempts,
+                        message: e.to_string(),
+                    });
+                    std::thread::sleep(RESTORE_RETRY_DELAY);
+                    attempt += 1;
+                }
+                Err(e) => return Err(e),
+            }
+        }
+    }
 }
 
-/// DSSA private pilot: Windows requires an explicit, independently known SoC ECID.
-pub fn restore_with_target(
-    ipsw: &Path,
-    ecid: u64,
-    target_soc_ecid: Option<u64>,
-    cache_dir: Option<&Path>,
-    mode: Mode,
-    verbose: bool,
-    progress: ProgressFn,
+/// What the caller decides during a Windows pilot run.
+#[cfg(target_os = "windows")]
+pub struct PilotHooks<'a> {
+    /// Asked before anything is sent to the device. Anything but true stops.
+    pub confirm_cable: &'a mut dyn FnMut() -> bool,
+    /// Asked on the restore thread at the stop in Recovery, before erasing.
+    pub at_recovery: Box<dyn FnMut() -> GateDecision + Send + 'a>,
+}
+
+#[cfg(target_os = "windows")]
+struct PilotContext<'a> {
+    session: Session<NusbBus>,
+    at_recovery: Mutex<Box<dyn FnMut() -> GateDecision + Send + 'a>>,
+}
+
+/// Judge a device arriving in the C engine. A panic must not cross into C.
+#[cfg(target_os = "windows")]
+unsafe extern "C" fn pilot_on_device(
+    mode: c_int, cpid: c_uint, bdid: c_uint, ecid: u64, userdata: *mut c_void,
+) -> c_int {
+    let context = &*(userdata as *const PilotContext<'_>);
+    let accepted = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        context.session.on_device(
+            u16::try_from(mode).unwrap_or(0),
+            u16::try_from(cpid).unwrap_or(0),
+            u8::try_from(bdid).unwrap_or(0),
+            ecid,
+        )
+    }));
+    c_int::from(accepted.unwrap_or(false))
+}
+
+/// The stop before erasing. The USB service may open PID 1905 only after this
+/// has authorized one identity. Anything but 1 means stop.
+#[cfg(target_os = "windows")]
+unsafe extern "C" fn pilot_gate(ecid: u64, userdata: *mut c_void) -> c_int {
+    let context = &*(userdata as *const PilotContext<'_>);
+    let passed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let mut at_recovery = context.at_recovery.lock().unwrap_or_else(|e| e.into_inner());
+        let Ok(soc) = context.session.gate(ecid, &mut || (*at_recovery)()) else {
+            return false;
+        };
+        if sys::restorekit_usb_set_target(0x8132, soc) != 0 {
+            context.session.stop(Stop::UsbPolicyRefused);
+            return false;
+        }
+        true
+    }));
+    c_int::from(passed.unwrap_or(false))
+}
+
+/// Restore the one Mac mini M4 on the bus from Windows, erasing it. One attempt
+/// only, never repeated. Accepts only the pinned firmware, checked before any
+/// USB access, and identifies the target as it goes (see [`crate::identity`]).
+#[cfg(target_os = "windows")]
+pub fn pilot_restore(
+    ipsw: &Path, cache_dir: Option<&Path>, verbose: bool, hooks: PilotHooks<'_>, progress: ProgressFn,
 ) -> Result<Obliteration> {
     let _guard = RESTORE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    #[cfg(target_os = "windows")]
-    let _target = {
-        let soc = target_soc_ecid.filter(|n| *n != 0)
-            .ok_or_else(|| Error::Usb("Windows DSSA pilot requires a nonzero target SoC ECID".into()))?;
-        if ecid == 0 { return Err(Error::Usb("Initial controller ECID must be nonzero".into())); }
-        // This private pilot starts only at the proven M4 PortDFU stage.
-        // Read-only discovery must establish the selected controller/model
-        // before arming the final USB policy or starting the private mux.
-        let devices = crate::device::list()?;
-        let initial = devices.iter().find(|d| d.ecid == Some(ecid))
-            .ok_or(Error::EcidNotFound(ecid))?;
-        let identity = initial.identity.as_ref().ok_or_else(|| Error::Usb("Initial target has no parsed identity".into()))?;
-        validate_pilot_initial(initial.usb.pid, identity.cpid, identity.bdid, ecid, soc)?;
-        unsafe { if sys::restorekit_usb_set_target(0x8132, soc) != 0 {
-            return Err(Error::Usb("Invalid DSSA target policy".into()));
-        }}
-        struct Target;
-        impl Drop for Target { fn drop(&mut self) { unsafe { sys::restorekit_usb_set_target(0, 0); } } }
-        Target
-    };
+    progress(Event::Verifying);
+    crate::firmware::verify_pinned(ipsw)?;
 
-    // On Linux, start the embedded usbmuxd server so idevicerestore
-    // can reach USB devices (restore mode) without an external daemon — unless a
-    // parent process already started a shared one (parallel restores), which we
-    // then reuse via the inherited USBMUXD_SOCKET_ADDRESS.
-    #[cfg(target_os = "linux")]
-    let _usbmuxd = if std::env::var_os("RESTOREKIT_SHARED_USBMUXD").is_some() {
-        None
-    } else {
-        Some(crate::usbmuxd::UsbmuxdGuard::start(progress)?)
-    };
+    let PilotHooks { confirm_cable, at_recovery } = hooks;
+    let session = Session::new(NusbBus);
+    session.find_controller().map_err(Error::PilotStopped)?;
+    if !confirm_cable() {
+        return Err(Error::PilotStopped(Stop::CableNotConfirmed));
+    }
+    let controller = session.find_controller().map_err(Error::PilotStopped)?;
+
+    // Cleared after the USB service below has stopped.
+    struct Target;
+    impl Drop for Target {
+        fn drop(&mut self) {
+            unsafe { sys::restorekit_usb_set_target(0, 0); }
+        }
+    }
+    let _target = Target;
 
     // Native Apple libirecovery handles DFU/KIS. Only final PID1905 restore
     // traffic uses the private libusb mux. Ignore shared-server inheritance;
     // never alter Apple's system listener or spawn a driver-binding watcher.
-    #[cfg(target_os = "windows")]
     let _usbmuxd = crate::usbmuxd::UsbmuxdGuard::start(progress)?;
-    #[cfg(target_os = "windows")]
     probe_usbmux_endpoint(27016)?;
 
-    // Port DFU's controller ECID changes to the SoC ECID during the first
-    // native pass. A retry must rediscover the target instead of pinning the
-    // now-disconnected controller. Return a failure to the caller in that case.
-    #[cfg(not(target_os = "windows"))]
-    let max_attempts = {
-        let port_dfu = crate::device::list()
-            .map(|devices| devices.iter().any(|d| d.ecid == Some(ecid) && d.usb.pid == 0xf014))
-            .unwrap_or(false);
-        if port_dfu { 1 } else { RESTORE_ATTEMPTS }
-    };
-    #[cfg(target_os = "windows")]
-    let max_attempts = 1;
-    let mut attempt = 1;
-    loop {
-        match restore_attempt(ipsw, ecid, target_soc_ecid, cache_dir, mode, verbose, progress) {
-            Ok(obliteration) => {
-                // The worker already emitted the Obliteration event (it fires on
-                // failure too); just close out the successful run.
-                progress(Event::Done);
-                return Ok(obliteration);
-            }
-            Err(e) if attempt < max_attempts && is_transient_failure(&e) => {
-                progress(Event::RestoreRetrying {
-                    attempt,
-                    max_attempts,
-                    message: e.to_string(),
-                });
-                std::thread::sleep(RESTORE_RETRY_DELAY);
-                attempt += 1;
-            }
-            Err(e) => return Err(e),
-        }
+    let context = PilotContext { session, at_recovery: Mutex::new(at_recovery) };
+    let result = restore_attempt(
+        ipsw, controller, cache_dir, Mode::Erase, verbose,
+        Some(&context as *const PilotContext<'_> as usize), progress,
+    );
+    if let Some(stop) = context.session.stop_reason() {
+        return Err(Error::PilotStopped(stop));
     }
+    if result.is_ok() {
+        progress(Event::Done);
+    }
+    result
 }
 
 /// One full pass of the restore: spawn the worker, pump progress, join.
 fn restore_attempt(
     ipsw: &Path,
     ecid: u64,
-    target_soc_ecid: Option<u64>,
     cache_dir: Option<&Path>,
     mode: Mode,
     verbose: bool,
+    pilot_context: Option<usize>,
     progress: ProgressFn,
 ) -> Result<Obliteration> {
+    #[cfg(not(target_os = "windows"))]
+    let _ = pilot_context;
     // Route idevicerestore's logging through our capture sink (rather than its
     // default stdout dump) so it doesn't stomp on the progress UI and so we can
     // surface the real error text on failure. `verbose` also echoes to stderr.
@@ -442,7 +505,15 @@ fn restore_attempt(
                 #[allow(clippy::redundant_closure_call)]
                 let result = (|| {
                     sys::idevicerestore_set_ecid(client, ecid);
-                    sys::idevicerestore_set_target_soc_ecid(client, target_soc_ecid.unwrap_or(0));
+                    #[cfg(target_os = "windows")]
+                    if let Some(context) = pilot_context {
+                        sys::idevicerestore_set_dssa_hooks(
+                            client,
+                            Some(pilot_on_device),
+                            Some(pilot_gate),
+                            context as *mut c_void,
+                        );
+                    }
                     let flags = match mode {
                         Mode::Erase => sys::FLAG_ERASE,
                         Mode::Revive => 0,
@@ -631,52 +702,47 @@ mod tests {
 mod dssa_target_tests {
     use super::*;
     #[test]
-    fn native_start_rejects_unarmed_or_identical_targets_before_discovery() {
+    fn native_start_refuses_without_the_target_policy() {
         let _lock = RESTORE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        // Deliberately do NOT set an IPSW. Even if this target guard regresses,
-        // native start's existing missing-IPSW check prevents discovery. Assert
-        // the specific target rejection, so that fallback cannot falsely pass.
-        for (controller, soc) in [(0, 0), (1, 0), (0, 2), (1, 1)] {
+        // Deliberately do NOT set an IPSW. Even if this guard regresses, native
+        // start's existing missing-IPSW check prevents discovery. Assert the
+        // specific rejection, so that fallback cannot falsely pass.
+        unsafe extern "C" fn accept(_: c_int, _: c_uint, _: c_uint, _: u64, _: *mut c_void) -> c_int { 1 }
+        unsafe extern "C" fn pass(_: u64, _: *mut c_void) -> c_int { 1 }
+        type Hooks = (u64, sys::idevicerestore_dssa_on_device_t, sys::idevicerestore_dssa_gate_t);
+        let cases: [Hooks; 4] = [
+            (1, None, None),
+            (1, Some(accept), None),
+            (1, None, Some(pass)),
+            (0, Some(accept), Some(pass)),
+        ];
+        for (controller, on_device, gate) in cases {
             sys::install_log_capture(false);
             unsafe {
                 let client = sys::idevicerestore_client_new();
                 assert!(!client.is_null());
                 sys::idevicerestore_set_ecid(client, controller);
-                sys::idevicerestore_set_target_soc_ecid(client, soc);
+                sys::idevicerestore_set_dssa_hooks(client, on_device, gate, std::ptr::null_mut());
                 let status = sys::idevicerestore_start(client);
                 sys::idevicerestore_client_free(client);
                 assert_eq!(status, -1);
             }
-            assert!(sys::error_tail(5).contains("DSSA requires explicit distinct controller and SoC ECIDs before device discovery"));
+            assert!(sys::error_tail(5).contains("DSSA requires a controller ECID"));
         }
     }
     #[test]
-    fn portdfu_policy_rejects_cross_stage_and_wrong_model() {
-        let controller = 0x0123456789abcdef;
-        let soc = 0xfedcba9876543210;
-        assert!(validate_pilot_initial(0xf014, 0x8132, 0x2a, controller, soc).is_ok());
-        assert!(validate_pilot_initial(0xf014, 0x8132, 0x2a, soc, controller).is_ok());
-        for pid in [0x1227, 0x1881, 0x1281, 0x1905] {
-            assert!(validate_pilot_initial(pid, 0x8132, 0x2a, controller, soc).is_err());
-        }
-        assert!(validate_pilot_initial(0xf014, 0x8132, 0x2a, controller, controller).is_err());
-        assert!(validate_pilot_initial(0xf014, 0x8132, 0x2a, 0, soc).is_err());
-        assert!(validate_pilot_initial(0xf014, 0x8132, 0x2a, controller, 0).is_err());
-        assert!(validate_pilot_initial(0xf014, 0x8132, 0x0a, controller, soc).is_err());
-        assert!(validate_pilot_initial(0xf014, 0x6020, 0x2a, controller, soc).is_err());
+    fn the_plain_entry_point_is_refused() {
+        let result = restore(Path::new("not-a-firmware.ipsw"), 1, None, Mode::Erase, false, &mut |_| {});
+        assert!(result.unwrap_err().to_string().contains("dssa restore"));
     }
     #[test]
-    fn rejects_missing_or_zero_target_before_private_mux_start() {
-        for soc in [None, Some(0)] {
-            let result = restore_with_target(Path::new("not-a-firmware.ipsw"),
-                0x0123456789abcdef, soc, None, Mode::Erase, false, &mut |_| {});
-            assert!(result.unwrap_err().to_string().contains("nonzero target SoC ECID"));
-        }
-    }
-    #[test]
-    fn rejects_zero_initial_identity_before_private_mux_start() {
-        let result = restore_with_target(Path::new("not-a-firmware.ipsw"), 0,
-            Some(0xfedcba9876543210), None, Mode::Erase, false, &mut |_| {});
-        assert!(result.unwrap_err().to_string().contains("controller ECID must be nonzero"));
+    fn wrong_firmware_stops_before_any_usb_access() {
+        let mut confirm = || -> bool { panic!("must not ask") };
+        let hooks = PilotHooks {
+            confirm_cable: &mut confirm,
+            at_recovery: Box::new(|| -> GateDecision { panic!("must not ask") }),
+        };
+        let result = pilot_restore(Path::new("not-a-firmware.ipsw"), None, false, hooks, &mut |_| {});
+        assert!(matches!(result, Err(Error::Io(_))));
     }
 }

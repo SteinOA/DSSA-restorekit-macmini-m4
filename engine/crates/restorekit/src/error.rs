@@ -86,6 +86,9 @@ pub enum Error {
     #[error("restore failed (exit {status}); last output:\n{log_tail}")]
     RestoreFailed { status: i32, log_tail: String },
 
+    #[error("{0}")]
+    PilotStopped(crate::pilot::Stop),
+
     #[error("could not determine home directory")]
     NoHomeDir,
 
@@ -138,7 +141,7 @@ on its own, so pass the full path:
   sudo {exe} ..."
         )
     } else if cfg!(target_os = "windows") {
-        "Run `restorekit setup-driver` to bind the WinUSB driver to the cabled Mac.".into()
+        "Run `restorekit dssa driver install`, then try again.".into()
     } else {
         format!("Re-run as root: sudo {exe} ...")
     }

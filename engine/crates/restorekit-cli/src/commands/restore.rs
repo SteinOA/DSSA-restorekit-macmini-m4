@@ -113,7 +113,6 @@ pub struct Opts {
     pub os_version: Option<String>,
     pub identifier: Option<String>,
     pub ecid: Option<u64>,
-    pub target_soc_ecid: Option<u64>,
     pub dongle: Option<String>,
     pub yes: bool,
     pub cache_dir: Option<PathBuf>,
@@ -125,22 +124,23 @@ pub struct Opts {
 /// resolve → download → restore it.
 pub fn run(opts: Opts) -> Result<()> {
     #[cfg(target_os = "windows")]
-    if opts.ecid.unwrap_or(0) == 0 || opts.target_soc_ecid.unwrap_or(0) == 0 {
-        return Err(Error::Usb("DSSA Windows pilot requires --ecid and --target-soc-ecid, both nonzero, before device discovery".into()));
+    {
+        let _ = opts;
+        Err(Error::Usb("Bruk `restorekit dssa restore` på Windows.".into()))
     }
-    #[cfg(target_os = "windows")]
-    if opts.ipsw.is_none() {
-        return Err(Error::Usb("DSSA Windows pilot requires an explicit local --ipsw; only macOS 15.6.1/24G90 is validated by the prior bespoke restore".into()));
+    #[cfg(not(target_os = "windows"))]
+    {
+        let device = super::dfu::ensure_present(
+            opts.json,
+            Duration::from_secs(120),
+            opts.dongle.clone(),
+            opts.ecid,
+        )?;
+        restore_device(&device, opts)
     }
-    let device = super::dfu::ensure_present(
-        opts.json,
-        Duration::from_secs(120),
-        opts.dongle.clone(),
-        opts.ecid,
-    )?;
-    restore_device(&device, opts)
 }
 
+#[cfg_attr(target_os = "windows", allow(dead_code))]
 fn restore_device(device: &Device, opts: Opts) -> Result<()> {
     let json = opts.json;
     // Every path into here (ensure_present, the picker, --ecid) selects a
@@ -150,18 +150,11 @@ fn restore_device(device: &Device, opts: Opts) -> Result<()> {
         .as_ref()
         .expect("restore target carries an identity");
     let ecid = device.ecid.expect("restore target carries an ECID");
-    #[cfg(target_os = "windows")]
-    if identity.cpid != 0x8132 || identity.bdid != 0x2a {
-        return Err(Error::UnknownModel { cpid: identity.cpid, bdid: identity.bdid });
-    }
     let cache = match &opts.cache_dir {
         Some(d) => d.clone(),
         None => firmware::default_cache_dir()?,
     };
 
-    #[cfg(target_os = "windows")]
-    restore::validate_pilot_initial(device.usb.pid, identity.cpid, identity.bdid, ecid,
-        opts.target_soc_ecid.unwrap_or(0))?;
     // Resolve firmware: explicit --ipsw wins, else resolve for the device model.
     let ipsw_path = if let Some(path) = &opts.ipsw {
         path.clone()
@@ -204,12 +197,6 @@ fn restore_device(device: &Device, opts: Opts) -> Result<()> {
     }
 
     say(json, "Starting restore. Do not disconnect the target.");
-    // Prepared drivers are selected before this single Windows restore.
-    #[cfg(target_os = "windows")]
-    say(
-        json,
-        "  Using the prepared USB drivers; automatic driver changes and retries are disabled.",
-    );
     // In verbose mode idevicerestore's log streams to the terminal, so hide the
     // progress bar to avoid interleaving with it.
     let bar = if json || opts.verbose {
@@ -228,10 +215,9 @@ fn restore_device(device: &Device, opts: Opts) -> Result<()> {
     let mut wipe: Option<(String, String)> = None;
     let mut checkpoints: Option<(Vec<String>, Vec<String>)> = None;
     let mut timer = PhaseTimer::new();
-    let result = restore::restore_with_target(
+    let result = restore::restore(
         &ipsw_path,
         ecid,
-        opts.target_soc_ecid,
         Some(&cache),
         mode,
         opts.verbose,
@@ -501,20 +487,12 @@ fn restore_render(bar: &ProgressBar, event: Event, json: bool) {
 mod dssa_cli_target_tests {
     use super::*;
     #[test]
-    fn refuses_implicit_firmware_before_device_discovery() {
-        let result = run(Opts { mode: Mode::Erase, ipsw: None, os_version: None,
-            identifier: None, ecid: Some(0x0123456789abcdef),
-            target_soc_ecid: Some(0xfedcba9876543210), dongle: None,
-            yes: false, cache_dir: None, json: false, verbose: false });
-        assert!(result.unwrap_err().to_string().contains("explicit local --ipsw"));
-    }
-    #[test]
-    fn refuses_unselected_targets_before_device_discovery() {
-        for (initial, soc) in [(None, None), (Some(1), None), (None, Some(2)), (Some(0), Some(2)), (Some(1), Some(0))] {
-            let result = run(Opts { mode: Mode::Erase, ipsw: None, os_version: None,
-                identifier: None, ecid: initial, target_soc_ecid: soc, dongle: None,
-                yes: false, cache_dir: None, json: false, verbose: false });
-            assert!(result.unwrap_err().to_string().contains("before device discovery"));
+    fn windows_points_to_the_guided_command() {
+        for mode in [Mode::Erase, Mode::Revive, Mode::Obliterate] {
+            let result = run(Opts { mode, ipsw: None, os_version: None,
+                identifier: None, ecid: None, dongle: None,
+                yes: true, cache_dir: None, json: false, verbose: false });
+            assert!(result.unwrap_err().to_string().contains("dssa restore"));
         }
     }
 }

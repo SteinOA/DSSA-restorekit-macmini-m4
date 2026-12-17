@@ -1,9 +1,13 @@
 name: Synthetic identity tests
 on:
   workflow_dispatch:
+  pull_request:
   push:
     paths:
       - 'engine/crates/restorekit-sys/vendor/usbmuxd/src/restore_identity.h'
+      - 'engine/crates/restorekit-sys/vendor/usbmuxd/src/usb.c'
+      - 'engine/crates/restorekit-sys/vendor/idevicerestore/src/idevicerestore.c'
+      - 'engine/crates/restorekit-sys/patches/**'
       - 'engine/crates/restorekit-sys/vendor/usbmuxd/tests/**'
       - 'tests/target_identity_*'
       - 'tests/run-windows-engine.cmd'

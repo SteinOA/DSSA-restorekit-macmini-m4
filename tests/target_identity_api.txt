@@ -28,13 +28,13 @@ The deterministic60000-case oracle uses fixed string literals and suffix strippi
 independent of the production numeric identity parser. It tests accept/reject decisions,
 not merely output snapshots. No USB or driver API is linked or called.
 
-Candidate integration completed: restore_with_target passes a nonzero numeric SoC
-ECID through CFFI before private USB discovery; unarmed PID1905 is rejected before
-libusb_open. On Windows CLI both --ecid (initial controller) and --target-soc-ecid
-(independently known SoC identity) plus explicit local --ipsw are required before
-device discovery. Native M4 model checks decode packed PortDFU BDID and constrain
-subsequent SoC events to CPID8132/BDID2A. PortDFU removal pins the supplied SoC ECID
-instead of admitting any next Apple ADD. Normalized mux serial is generated only
+Candidate integration completed: the controller ECID comes from the bus, and the first
+SoC after PortDFU is pinned by the target rules in restorekit/src/identity.rs. Without
+those hooks the native Windows start refuses. Unarmed PID1905 is rejected before
+libusb_open, and PID1905 is armed only at the stop before erasing. An explicit local
+--ipsw matching the pinned firmware is required before USB access. Native M4 model
+checks decode packed PortDFU BDID and constrain SoC events to CPID8132/BDID2A.
+Normalized mux serial is generated only
 from the validated expected identity. Policy clears after mux thread join/cleanup.
 The known-good original work/restorekit-source and physical B592 remain unchanged.
 This engineering pilot has no new physical restore validation.

@@ -1,0 +1,50 @@
+name: Driver lifecycle
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'engine/crates/dssa-driver-helper/**'
+      - 'engine/Cargo.lock'
+      - 'tests/windows/**'
+      - '.github/workflows/driver-lifecycle.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'engine/crates/dssa-driver-helper/**'
+      - 'tests/windows/**'
+      - '.github/workflows/driver-lifecycle.yml'
+permissions:
+  contents: read
+env:
+  RUST_VERSION: '1.99.1'
+jobs:
+  lifecycle:
+    timeout-minutes: 30
+    # A disposable machine with administrator rights and no Mac.
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Install Rust Windows GNU toolchain
+        shell: pwsh
+        run: rustup toolchain install "$env:RUST_VERSION-x86_64-pc-windows-gnu" --profile minimal --no-self-update
+      - name: Test and build the helper
+        shell: pwsh
+        working-directory: engine
+        run: |
+          $env:RUSTUP_TOOLCHAIN = "$env:RUST_VERSION-x86_64-pc-windows-gnu"
+          cargo test --locked -p dssa-driver-helper
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo build --release --locked -p dssa-driver-helper --target-dir target/normal
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo build --release --locked -p dssa-driver-helper --features crash-test --target-dir target/crash
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Run install, crash and cleanup on this machine
+        shell: powershell
+        run: >-
+          tests/windows/driver-lifecycle.ps1
+          -Helper engine/target/normal/release/dssa-driver-helper.exe
+          -CrashHelper engine/target/crash/release/dssa-driver-helper.exe
+          -Inf engine/crates/dssa-driver-helper/package/macmini_restore_1905.inf

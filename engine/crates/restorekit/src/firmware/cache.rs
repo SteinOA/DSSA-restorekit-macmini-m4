@@ -130,7 +130,7 @@ pub(super) fn verify(path: &Path, fw: &Firmware) -> Result<()> {
 }
 
 /// Stream a file through a digest and return the lowercase hex checksum.
-fn hash_file<D: Digest>(path: &Path) -> Result<String> {
+pub(super) fn hash_file<D: Digest>(path: &Path) -> Result<String> {
     let mut file = std::fs::File::open(path)?;
     let mut hasher = D::new();
     // A 1 MiB stack buffer can exhaust the Windows main-thread stack.

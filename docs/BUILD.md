@@ -13,9 +13,11 @@ cc -std=c11 -Wall -Wextra -Werror -O2 tests/target_identity_oracle.c -o oracle
 ./oracle
 ```
 
-The oracle checks 60,000 deterministic cases against two synthetic target identities. It compares independent acceptance decisions and buffer canaries. It does not link libusb, call a device API, install a driver or alter trust. The Linux CI jobs additionally enable AddressSanitizer and UndefinedBehaviorSanitizer; the Windows CI job uses MSVC through `tests/run-windows.cmd`.
+The oracle checks 60,000 deterministic cases against two synthetic target identities. It compares independent acceptance decisions and buffer canaries. It does not link libusb, call a device API, install a driver or alter trust. The Linux CI jobs additionally enable AddressSanitizer and UndefinedBehaviorSanitizer; the Windows CI job uses MSVC through `tests/run-windows-engine.cmd`.
 
 ## Windows executable
+
+Security review on 26 October found that the locked optional OpenSSL source is 3.6.3, which predates later upstream security fixes. For this evaluation, the explicit `OPENSSL_NO_VENDOR=1` path below must use a verified, updated installation (the reviewed Windows environment uses OpenSSL 3.6.5). Omitting this setting can silently select the older bundled source. See [the native dependency finding](SECURITY-TRIAGE-ENGINE-2026-10-26.md); a clean RustSec audit does not cover it.
 
 The native stack requires **MSYS2 UCRT64**, the **Rust Windows GNU host toolchain** and a C/autotools/CMake build environment. A Rust MSVC host with only a GNU target installed is insufficient for this build's native tooling. Required packages include UCRT64 GCC, CMake, Ninja, pkg-config, libusb and OpenSSL, plus autoconf, automake, libtool, make, patch and Perl. Consult `engine/crates/restorekit-sys/build.rs` for the actual dependency configuration. Rust dependencies are locked in `engine/Cargo.lock`; the native source is flattened in `engine/crates/restorekit-sys/vendor`.
 
@@ -42,6 +44,8 @@ The binary is produced under `engine/target/x86_64-pc-windows-gnu/release/`. No 
 
 ## Operator-assisted restore pilot
 
-The Windows CLI requires an explicit initial controller `--ecid`, `--target-soc-ecid` and a local `--ipsw`. Missing or zero target values or implicit firmware selection fail before device discovery. The selected device must match the M4 CPID/BDID. The SoC argument is a known identity, not a value to guess or borrow from another Mac. Safe automatic discovery of that identity is not implemented for customers yet. Use the documented 15.6.1/24G90 image for this evaluation; DSSA has not validated other versions.
+On Windows, restores go through `restorekit dssa restore --ipsw <file>`. Only the pinned macOS 15.6.1 (24G90) file is accepted, checked before any USB access. The target is found on the bus, the first SoC after PortDFU is pinned by the rules in `restorekit/src/identity.rs`, and PID1905 is authorized only at the stop before erasing. This is not hardware validation.
 
-Read the CLI's `restore --help` and the technical notes. Do not run a restore until the separate PID_1905 driver setup and cleanup plan has been reviewed and authorized for that PC. The generic upstream `setup-driver` route is disabled; there is no ready-to-run replacement installer in this package. For the complete documented workflow and the CLI invocation after those prerequisites are resolved, see [PROCEDURE.md](PROCEDURE.md).
+Read the CLI's `restore --help` and the technical notes. Do not run a restore or `dssa driver install` until this has been authorized for that PC: the driver helper adds a temporary trusted certificate and a driver package. The generic upstream `setup-driver` route is disabled. `dssa-driver-helper` has only been run on disposable GitHub machines with no Mac attached, so whether it binds to a Mac is not known. This document intentionally supplies build and test steps rather than an unchecked end-user restore command.
+
+[PROCEDURE.md](PROCEDURE.md) documents the earlier two-ECID workflow from `main` (`restore --ecid --target-soc-ecid`). On this branch that entry point is refused on Windows and replaced by `restorekit dssa driver install`, `restorekit dssa restore` and `restorekit dssa cleanup`.

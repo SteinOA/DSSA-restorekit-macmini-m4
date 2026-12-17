@@ -9,7 +9,7 @@ extern crate curl_sys as _;
 extern crate libz_sys as _;
 extern crate openssl_sys as _;
 
-use std::os::raw::{c_char, c_int, c_void};
+use std::os::raw::{c_char, c_int, c_uint, c_void};
 
 // Restore flags from idevicerestore.h.
 pub const FLAG_DEBUG: c_int = 1 << 1;
@@ -138,10 +138,21 @@ pub struct idevicerestore_client_t {
 pub type idevicerestore_progress_cb_t =
     Option<unsafe extern "C" fn(step: c_int, step_progress: f64, userdata: *mut c_void)>;
 
+pub type idevicerestore_dssa_on_device_t = Option<
+    unsafe extern "C" fn(mode: c_int, cpid: c_uint, bdid: c_uint, ecid: u64, userdata: *mut c_void) -> c_int,
+>;
+pub type idevicerestore_dssa_gate_t =
+    Option<unsafe extern "C" fn(ecid: u64, userdata: *mut c_void) -> c_int>;
+
 extern "C" {
     pub fn idevicerestore_client_new() -> *mut idevicerestore_client_t;
     pub fn idevicerestore_client_free(client: *mut idevicerestore_client_t);
-    pub fn idevicerestore_set_target_soc_ecid(client: *mut idevicerestore_client_t, ecid: u64);
+    pub fn idevicerestore_set_dssa_hooks(
+        client: *mut idevicerestore_client_t,
+        on_device: idevicerestore_dssa_on_device_t,
+        gate: idevicerestore_dssa_gate_t,
+        userdata: *mut c_void,
+    );
     pub fn idevicerestore_set_ecid(client: *mut idevicerestore_client_t, ecid: u64);
     pub fn idevicerestore_set_udid(client: *mut idevicerestore_client_t, udid: *const c_char);
     pub fn idevicerestore_set_flags(client: *mut idevicerestore_client_t, flags: c_int);

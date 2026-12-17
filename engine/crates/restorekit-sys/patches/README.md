@@ -22,6 +22,11 @@ compiles the patched copy.
   re-enumerate from DFU into recovery mode after iBSS. Drive the retry loop
   from `dfu.c`, clearing the pointer after each failed attempt.
 
+- `0009-dssa-first-soc-and-gate.patch` — Windows only: every arriving device is
+  judged by the target rules in `restorekit/src/pilot.rs` until the erase is
+  authorized, and `recovery_enter_restore` is preceded by a stop that only an
+  explicit continue passes. Without those hooks the Windows start refuses.
+
 ## Updating a patch
 
 1. Apply the existing patches to the submodule:

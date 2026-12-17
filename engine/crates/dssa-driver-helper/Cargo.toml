@@ -1,0 +1,21 @@
+[package]
+name = "dssa-driver-helper"
+description = "Adds and removes the temporary WinUSB package for a Mac mini M4 restore"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[[bin]]
+name = "dssa-driver-helper"
+path = "src/main.rs"
+
+[features]
+# Stops the process after a chosen journal entry. Only the disposable-machine
+# test builds this; a published helper must never have it.
+crash-test = []
+
+[dependencies]
+sha2 = "0.10"

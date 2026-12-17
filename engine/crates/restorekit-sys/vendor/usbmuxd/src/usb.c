@@ -792,15 +792,17 @@ static void get_mode_cb(struct libusb_transfer* transfer)
 #include "restore_identity.h"
 #include <inttypes.h>
 
-/* Set only before usb_init and clear only after usb_shutdown/callback drain.
- * The Rust restore lock serializes this session policy. */
+/* Armed at the stop before erasing, while the USB thread runs but before the
+ * Mac can present PID1905, and cleared only after usb_shutdown/callback drain.
+ * The CPID is stored last and read first, so a seen CPID has its ECID. */
 static uint32_t rk_target_cpid;
 static uint64_t rk_target_ecid;
 int restorekit_usb_set_target(uint32_t cpid, uint64_t ecid)
 {
     if ((cpid || ecid) && (cpid != 0x8132 || !ecid)) return -1;
-    rk_target_cpid = cpid;
-    rk_target_ecid = ecid;
+    __atomic_store_n(&rk_target_cpid, 0, __ATOMIC_RELEASE);
+    __atomic_store_n(&rk_target_ecid, ecid, __ATOMIC_RELEASE);
+    __atomic_store_n(&rk_target_cpid, cpid, __ATOMIC_RELEASE);
     return 0;
 }
 struct restore_serial_context {
@@ -923,7 +925,7 @@ static int usb_device_add(libusb_device* dev)
 #ifdef _WIN32
 	/* Native Apple drivers retain every DFU/recovery/KIS PID. Only this final
 	 * restore PID is eligible for libusb; sole-Mac/port guards run above us. */
-	if (devdesc.idProduct != 0x1905 || rk_target_cpid != 0x8132 || !rk_target_ecid) return -1;
+	if (devdesc.idProduct != 0x1905 || __atomic_load_n(&rk_target_cpid, __ATOMIC_ACQUIRE) != 0x8132 || !__atomic_load_n(&rk_target_ecid, __ATOMIC_ACQUIRE)) return -1;
 #else
 	if((devdesc.idProduct != PID_APPLE_T2_COPROCESSOR) &&
 	   ((devdesc.idProduct < PID_APPLE_SILICON_RESTORE_LOW) ||

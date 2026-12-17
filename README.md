@@ -69,7 +69,7 @@ Etter forsøket ble den midlertidige driverpakken, sertifikattilliten og den pri
 
 ## Sikkerhet
 
-Skanningene har funnet kjente sårbarheter i avhengigheter. Les [gjennomgangen](docs/SECURITY-REVIEW-2026-10-25.md) og [avklaringen](docs/SECURITY-TRIAGE-2026-10-26.md) før du bygger eller deler en pakke. Sikkerhetsfeil meldes privat etter [sikkerhetspolicyen](SECURITY.md), ikke som offentlige saker.
+Skanningene har funnet kjente sårbarheter i avhengigheter. Les [gjennomgangen](docs/SECURITY-REVIEW-2026-10-25.md) [avklaringen for arkivet](docs/SECURITY-TRIAGE-2026-10-26.md) og [vurderingen av engine/](docs/SECURITY-TRIAGE-ENGINE-2026-10-26.md) før du bygger eller deler en pakke. Sikkerhetsfeil meldes privat etter [sikkerhetspolicyen](SECURITY.md), ikke som offentlige saker.
 
 Kontrollene kjører ved endringer og pull requests. Funn i `engine/` stopper kontrollen. Funn i den frosne koden i `source/` blir rapportert, men stopper den ikke, siden den koden ikke skal endres. Se [kontrollenes omfang](docs/SECURITY-CHECKS.md) og [resultatene i GitHub Actions](https://github.com/SteinOA/DSSA-restorekit-macmini-m4/actions).
 

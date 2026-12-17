@@ -30,6 +30,13 @@ enum Command {
     /// firmware, erases data, or enters DFU. Run as a separate process.
     #[cfg(target_os = "windows")]
     CheckUsb,
+    /// Guided restore of a Mac mini M4 from Windows. Erases the Mac.
+    #[cfg(target_os = "windows")]
+    #[command(arg_required_else_help = true)]
+    Dssa {
+        #[command(subcommand)]
+        action: DssaAction,
+    },
     /// List every connected Apple device, with its mode and ECID.
     List {
         /// Re-render every 2 seconds until interrupted (NDJSON when --json).
@@ -135,6 +142,36 @@ struct TargetArgs {
     port: Option<i32>,
 }
 
+#[cfg(target_os = "windows")]
+#[derive(Subcommand)]
+enum DssaAction {
+    /// Restore the one connected Mac mini M4, after your confirmation.
+    Restore {
+        /// The macOS 15.6.1 (24G90) file. No other file is accepted.
+        #[arg(long)]
+        ipsw: PathBuf,
+        /// Stop in Recovery, before anything is erased.
+        #[arg(long)]
+        stop_at_recovery: bool,
+    },
+    /// Add or check the temporary driver the restore needs.
+    Driver {
+        #[command(subcommand)]
+        action: DssaDriverAction,
+    },
+    /// Remove this program's driver and certificate. Safe to run at any time.
+    Cleanup,
+}
+
+#[cfg(target_os = "windows")]
+#[derive(Subcommand)]
+enum DssaDriverAction {
+    /// Add the driver and a temporary certificate, after Windows' approval.
+    Install,
+    /// Show what is on this PC now. Changes nothing.
+    Verify,
+}
+
 #[derive(Subcommand)]
 enum DongleAction {
     /// List connected dongles: firmware, PD state, and what each has cabled
@@ -207,9 +244,6 @@ enum HistoryAction {
 /// Firmware selection and target arguments shared by `restore` and `revive`.
 #[derive(clap::Args)]
 struct FirmwareArgs {
-    /// Required on Windows: independently known M4 SoC ECID (not PortDFU controller ECID).
-    #[arg(long, value_parser = parse_ecid)]
-    target_soc_ecid: Option<u64>,
     /// Restore from a local IPSW instead of downloading.
     #[arg(long)]
     ipsw: Option<PathBuf>,
@@ -273,7 +307,6 @@ impl FirmwareArgs {
             os_version: self.os_version,
             identifier: self.identifier,
             ecid: self.ecid,
-            target_soc_ecid: self.target_soc_ecid,
             dongle: self.dongle,
             yes,
             cache_dir,
@@ -354,6 +387,15 @@ fn main() {
             HistoryAction::List => commands::history::list(cli.json),
             HistoryAction::Export { path } => commands::history::export(path),
             HistoryAction::Clear => commands::history::clear(),
+        },
+        #[cfg(target_os = "windows")]
+        Command::Dssa { action } => match action {
+            DssaAction::Restore { ipsw, stop_at_recovery } => {
+                commands::dssa::restore(&ipsw, cli.cache_dir.as_deref(), cli.verbose, stop_at_recovery)
+            }
+            DssaAction::Driver { action: DssaDriverAction::Install } => commands::dssa::driver_install(),
+            DssaAction::Driver { action: DssaDriverAction::Verify } => commands::dssa::driver_verify(),
+            DssaAction::Cleanup => commands::dssa::cleanup(),
         },
         #[cfg(target_os = "windows")]
         Command::CheckUsb => restorekit::restore::probe_private_mux(&mut |_| {}).map(|()| {
