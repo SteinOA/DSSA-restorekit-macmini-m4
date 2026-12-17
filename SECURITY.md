@@ -8,9 +8,9 @@ One physical restore was verified on a Mac mini M4 (Mac16,10) with an Expand Mac
 
 ## Reporting a vulnerability
 
-Contact Stein Aune / DSSA privately through the existing email or contact channel used to arrange your repository access. Request a private reporting channel before sending exploit details if you do not already have one. A dedicated public security mailbox has not been designated.
+Contact Stein Aune / DSSA privately through an existing private contact channel you already have. Request a private reporting channel before sending exploit details if you do not already have one. A dedicated public security mailbox has not been designated.
 
-Do not post sensitive reports in public issues, pull requests, or third-party forums. GitHub's private vulnerability reporting feature must not be assumed to be enabled. Repository access is limited, but repository issues are visible to other collaborators and are not a confidential reporting channel.
+Do not post sensitive reports in public issues, pull requests, or third-party forums. GitHub's private vulnerability reporting feature must not be assumed to be enabled. This repository and its issues are public and are not a confidential reporting channel.
 
 Include the affected commit or file, Windows version, relevant device and driver versions, expected and actual behavior, impact, and minimal reproduction steps. Redact passwords, tokens, signing material, serial numbers, ECIDs, personal paths, and personal data. Do not upload firmware images or memory dumps unless requested through an agreed secure channel.
 
@@ -24,6 +24,6 @@ Restore operations can erase the target Mac. Use a backed-up test machine and ve
 
 ## Assurance and licensing boundaries
 
-This policy describes reporting and evaluation practices. The Security checks workflow configures RustSec lockfile audits, redacted Gitleaks history/file scans, and ClamAV file/archive scanning; the original archive additionally audits its pnpm lockfile. Dependabot configuration proposes dependency updates without automatically merging them. Configuration alone is not evidence that scans have run or passed. Reports and actual workflow conclusions are the evidence. Any future release must state its actual checks and limitations separately.
+This policy describes reporting and evaluation practices. The Security checks workflow configures RustSec lockfile audits, redacted Gitleaks history/file scans, and ClamAV file/archive scanning; the archive in `source/` additionally audits its pnpm lockfile. Findings in the frozen archive are reported without failing the workflow; findings in `engine/` fail it. Dependabot configuration proposes dependency updates without automatically merging them. Configuration alone is not evidence that scans have run or passed. Reports and actual workflow conclusions are the evidence. Any future release must state its actual checks and limitations separately.
 
 Security policy, repository privacy, and copyright attribution do not impose a resale ban or replace the applicable Apache, GPL, LGPL, BSD, or other third-party license terms. See `NOTICE`, `LICENSE`, and `engine/NOTICE`.

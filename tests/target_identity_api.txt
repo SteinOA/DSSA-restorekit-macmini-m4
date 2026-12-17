@@ -1,0 +1,57 @@
+Pure-data dynamic target identity API (candidate only)
+
+rk_authorized_restore_serial(serial, uint32_t expected_cpid, uint64_t expected_ecid)
+rk_verify_restore_response(completed, data, actual, serial, capacity, expected_cpid, expected_ecid)
+
+Expected CPID and ECID are explicit and MUST be nonzero; zero never means wildcard.
+Parser accepts exactly eight hexadecimal CPID characters plus sixteen ECID characters,
+optionally separated by one hyphen at offset8. Hex case is immaterial. USB descriptors
+remain UTF-16LE with strict bLength/type/actual consistency. Only a complete all-zero
+suffix is padding. A zero inside non-padding text, non-ASCII unit, misplaced separator,
+nonzero suffix after padding, truncation, wrong identity or inadequate output capacity
+is rejected. The board/model/topology/session policy is the caller's responsibility.
+The current product policy should only arm this parser for Mac16,10 CPID8132 BDID2A.
+
+On success the output is the decoded raw form (24 or25characters), never a hardcoded
+machine identity. On shape/decode failures output is empty where capacity permits.
+On a decoded but unauthorized identity, the decoded value is retained for diagnostics;
+it must never be used to configure a device or authorize another session. The caller
+may format a canonical value only from the already selected numeric expected identity.
+
+Additional defensive change: rk_advertised_language rejects a NULL output pointer.
+No state-policy header was added: the surrounding controller/topology/SoC session is
+not implemented by this pure parser. Do not infer hardware authorization from parsing.
+
+Tests use ONLY syntheticECIDs0123456789ABCDEF andFEDCBA9876543210. The fixtures test both
+directions of cross-target rejection, all supported forms/padding and buffer canaries.
+The deterministic60000-case oracle uses fixed string literals and suffix stripping,
+independent of the production numeric identity parser. It tests accept/reject decisions,
+not merely output snapshots. No USB or driver API is linked or called.
+
+Candidate integration completed: restore_with_target passes a nonzero numeric SoC
+ECID through CFFI before private USB discovery; unarmed PID1905 is rejected before
+libusb_open. On Windows CLI both --ecid (initial controller) and --target-soc-ecid
+(independently known SoC identity) plus explicit local --ipsw are required before
+device discovery. Native M4 model checks decode packed PortDFU BDID and constrain
+subsequent SoC events to CPID8132/BDID2A. PortDFU removal pins the supplied SoC ECID
+instead of admitting any next Apple ADD. Normalized mux serial is generated only
+from the validated expected identity. Policy clears after mux thread join/cleanup.
+The known-good original work/restorekit-source and physical B592 remain unchanged.
+This engineering pilot has no new physical restore validation.
+
+Initial-stage guard: Windows pilot starts ONLY from PID F014 PortDFU, with decoded
+M4 CPID8132/BDID2A and distinct controller/SoC ECIDs. Both CLI and library validate
+this before arming private USB discovery. Native ADD additionally rejects ordinary
+DFU while the current selected identity is still a distinct controller. The operator
+must independently establish that both ECIDs belong to the same physical Mac; this
+pilot does not automatically derive the pair. Connect only the intended target Mac.
+
+All eight idevicerestore patches applied in order to a disposable source copy with
+exit0 and no fuzz. Offset-only patch relocation is expected after new source guards.
+Log: work/patch-sequence-check/results.json. Full candidate release build and six selected Windows guard tests PASS. All seven
+native dependencies built fresh from candidate sources; no prior archive cache copied.
+Five benign CLI checks PASS, including hidden/disabled setup-driver and early missing
+identity/firmware rejection. The actual production executable was relinked after tests.
+C native start independently rejects missing/identical target identities before any
+discovery. Its regression test omits IPSW too, so even a target-guard regression could
+not reach hardware discovery; it asserts the specific target rejection message.
