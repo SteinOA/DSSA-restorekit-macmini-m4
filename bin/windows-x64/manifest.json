@@ -1,0 +1,13 @@
+{
+  "File": "restorekit.exe",
+  "SHA256": "B59206BC8E7046FF696A87DF029BD919BCD6659E06E82D11DD940F67126D2F93",
+  "Bytes": 13707264,
+  "Platform": "Windows x64 GNU",
+  "Version": "v0.5.13 with native Windows C connector fixed to private27016",
+  "BuildResult": "exit0",
+  "LocalNativeCProbeCases": 3,
+  "CloudResults": "40123670933:3/3 PASS, same actual program and native C client",
+  "MacRestoreCompleted": true,
+  "NewRestoreAuthorized": false,
+  "NormalBootConfirmed": true
+}

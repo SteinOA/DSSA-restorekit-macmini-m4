@@ -43,10 +43,10 @@ These records document the original successful case. A repository link or checks
 
 ## Original archive and provenance
 
-The [original archive](https://github.com/SteinOA/DSSA-restorekit-macmini-m4) retains the device-specific executable and detailed operational history. It serves as the source archive for this case; it is not the generalized implementation to build for a different Mac.
+The original files are kept in this repository under `source/`, `bin/`, `ops/` and `results/`. They are the source archive for this case, not the generalized implementation to build for a different Mac. That is in `engine/`.
 
-The evidence was extracted from the original [attempt 9 result at commit `01cfadcc`](https://github.com/SteinOA/DSSA-restorekit-macmini-m4/blob/01cfadcc32183a6acd63f4a220a91cf89d0b6ed5/results/attempt9-restore-result.json). The source Git blob is `28474e2089fab294d0aacaf3c8a15dcfa1b99446`. These fixed references keep the provenance identifiable if the archive's main branch changes. Access to the original links depends on that repository's visibility and permissions.
+The evidence was extracted from the original [attempt 9 result at commit `01cfadcc`](https://github.com/SteinOA/DSSA-restorekit-macmini-m4/blob/01cfadcc32183a6acd63f4a220a91cf89d0b6ed5/results/attempt9-restore-result.json). The source Git blob is `28474e2089fab294d0aacaf3c8a15dcfa1b99446`. These fixed references keep the provenance identifiable if the archive's main branch changes.
 
-The successful executable SHA-256 is `B59206BC8E7046FF696A87DF029BD919BCD6659E06E82D11DD940F67126D2F93`. The personalized executable is not distributed in this generalized repository. The later source revision requires its own hardware validation.
+The successful executable SHA-256 is `B59206BC8E7046FF696A87DF029BD919BCD6659E06E82D11DD940F67126D2F93`. The personalized executable is kept in `bin/windows-x64/` as a record. It accepts only the original Mac. The later source revision requires its own hardware validation.
 
 For the engineering workflow, read [PROCEDURE.md](PROCEDURE.md).

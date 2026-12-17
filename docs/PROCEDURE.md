@@ -21,7 +21,7 @@ The validated hardware case is Mac16,10 with that 2 TB module. Other models, sto
 Use a short Windows checkout path:
 
 ```powershell
-git clone https://github.com/SteinOA/DSSA-Mac-mini-M4-Restore.git C:\src\dssa-m4
+git clone https://github.com/SteinOA/DSSA-restorekit-macmini-m4.git C:\src\dssa-m4
 Set-Location C:\src\dssa-m4
 git rev-parse HEAD
 ```

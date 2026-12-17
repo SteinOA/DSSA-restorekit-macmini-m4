@@ -13,11 +13,11 @@ cc -std=c11 -Wall -Wextra -Werror -O2 tests/target_identity_oracle.c -o oracle
 ./oracle
 ```
 
-The oracle checks 60,000 deterministic cases against two synthetic target identities. It compares independent acceptance decisions and buffer canaries. It does not link libusb, call a device API, install a driver or alter trust. The Linux CI jobs additionally enable AddressSanitizer and UndefinedBehaviorSanitizer; the Windows CI job uses MSVC through `tests/run-windows.cmd`.
+The oracle checks 60,000 deterministic cases against two synthetic target identities. It compares independent acceptance decisions and buffer canaries. It does not link libusb, call a device API, install a driver or alter trust. The Linux CI jobs additionally enable AddressSanitizer and UndefinedBehaviorSanitizer; the Windows CI job uses MSVC through `tests/run-windows-engine.cmd`.
 
 ## Windows executable
 
-Security review on 26 October found that the locked optional OpenSSL source is 3.6.3, which predates later upstream security fixes. For this evaluation, the explicit `OPENSSL_NO_VENDOR=1` path below must use a verified, updated installation (the reviewed Windows environment uses OpenSSL 3.6.5). Omitting this setting can silently select the older bundled source. See [the native dependency finding](SECURITY-TRIAGE-2026-10-26.md); a clean RustSec audit does not cover it.
+Security review on 26 October found that the locked optional OpenSSL source is 3.6.3, which predates later upstream security fixes. For this evaluation, the explicit `OPENSSL_NO_VENDOR=1` path below must use a verified, updated installation (the reviewed Windows environment uses OpenSSL 3.6.5). Omitting this setting can silently select the older bundled source. See [the native dependency finding](SECURITY-TRIAGE-ENGINE-2026-10-26.md); a clean RustSec audit does not cover it.
 
 The native stack requires **MSYS2 UCRT64**, the **Rust Windows GNU host toolchain** and a C/autotools/CMake build environment. A Rust MSVC host with only a GNU target installed is insufficient for this build's native tooling. Required packages include UCRT64 GCC, CMake, Ninja, pkg-config, libusb and OpenSSL, plus autoconf, automake, libtool, make, patch and Perl. Consult `engine/crates/restorekit-sys/build.rs` for the actual dependency configuration. Rust dependencies are locked in `engine/Cargo.lock`; the native source is flattened in `engine/crates/restorekit-sys/vendor`.
 
@@ -40,7 +40,7 @@ cargo build --release --locked -p restorekit-cli --target x86_64-pc-windows-gnu
 
 Adapt the OpenSSL and libzip paths to the actual MSYS2 installation and build directory. The tested local development build used existing cached Rust dependencies with `--offline`; a new machine needs to fetch the locked dependencies first. The native Windows configure calls explicitly use `--host=x86_64-w64-mingw32` to select the Windows backend. Do not copy an old native build cache from a different backend or source revision.
 
-The binary is produced under `engine/target/x86_64-pc-windows-gnu/release/`. The repository does not ship a binary or a release installer. Keep build output out of Git.
+The binary is produced under `engine/target/x86_64-pc-windows-gnu/release/`. No binary or release installer is shipped for the generalized source; the executable in `bin/` is the original device-locked build. Keep build output out of Git.
 
 ## Operator-assisted restore pilot
 

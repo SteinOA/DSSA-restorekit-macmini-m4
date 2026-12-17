@@ -1,2 +1,5 @@
+src/restore_identity.h -text
+tests/restore_identity_fixtures.c -text
+* -text
 # Hashed byte for byte by the driver helper.
 engine/crates/dssa-driver-helper/package/*.inf -text

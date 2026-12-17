@@ -4,8 +4,8 @@
 
 This guide is for developers, technically experienced users and SSD suppliers evaluating the Windows restore implementation. The intended end user is an ordinary Windows PC owner who has fitted a compatible replacement storage module to a Mac mini M4 and needs to restore macOS without the USB-driver failures encountered in this case.
 
-**Generalized source package:** this repository.
-**Original case archive:** [DSSA-restorekit-macmini-m4](https://github.com/SteinOA/DSSA-restorekit-macmini-m4), containing the original device-restricted executable and operational history. Selected results and source references are included in this repository, so archive access is not required to read the evidence.
+**Generalized source package:** `engine/` in this repository.
+**Original case archive:** `source/`, `bin/`, `ops/` and `results/` in this repository, containing the original device-restricted executable, its source and the records of the successful attempt.
 **Beginner-facing application:** a requested next deliverable, not an existing validated installer.
 
 **Practical reading path:** follow [PROCEDURE.md](PROCEDURE.md) for the complete documented sequence, then use [BUILD.md](BUILD.md) and [TECHNICAL-NOTES.md](TECHNICAL-NOTES.md) for implementation details. The procedure identifies the two unresolved hardware prerequisites rather than presenting them as automated features.
@@ -67,4 +67,4 @@ Compatibility with other suitable replacement modules is plausible but unproven;
 
 ## Technical feedback
 
-Return non-sensitive findings against the exact revision reviewed. Include the relevant build or test result and distinguish software checks from physical restore outcomes. Keep device identities, credentials, raw logs and sensitive security reports out of public issues; follow [SECURITY.md](../SECURITY.md) for private reporting. The original device-specific build and operational history are maintained separately.
+Return non-sensitive findings against the exact revision reviewed. Include the relevant build or test result and distinguish software checks from physical restore outcomes. Keep device identities, credentials, raw logs and sensitive security reports out of public issues; follow [SECURITY.md](../SECURITY.md) for private reporting. The original device-specific build and its records are kept in the same repository, separate from `engine/`.

@@ -12,7 +12,7 @@
 
 Pilotsettet er en nedlastbar Windows-pakke som lar en erfaren testperson gjenopprette macOS 15.6.1 (24G90) på en Mac mini M4 (Mac16,10) med tom SSD, uten en ekstra Mac. Pakken består av et veiledet kommandolinjeprogram, driverinstallasjon med opprydding, og en norsk bruksanvisning.
 
-Pakken utvikles i `SteinOA/DSSA-Mac-mini-M4-Restore`, bygges i GitHub Actions og legges ut som en GitHub Release merket som pre-release.
+Pakken utvikles i `SteinOA/DSSA-restorekit-macmini-m4` (tidligere `SteinOA/DSSA-Mac-mini-M4-Restore`), bygges i GitHub Actions og legges ut som en GitHub Release merket som pre-release.
 
 Sluttmålet er en åpen pakke på GitHub som folk kan laste ned og bruke fra Windows, når de ikke har en annen Mac. Den er for en tom disk, eller en disk der alt skal slettes, så brukeren må ta eventuell backup først. Pilotsettet er første steg. Åpen utgave kommer etter minst én fullført restore med det generelle programmet, og repoet gjøres offentlig først når Stein gir klarsignal. Pilotens svar avgjør også om en grafisk veiviser kan bygges, og hvordan den må virke.
 
@@ -278,7 +278,7 @@ Stein ba om dette, og alle kan overprøves.
 
 ## Detailed Implementation Plan
 
-Alt arbeid skjer på grenen `feature/pilotsett` i `SteinOA/DSSA-Mac-mini-M4-Restore`, med commit-adresse av typen noreply. Rekkefølgen under er også arbeidsrekkefølgen. Hvert trinn skal være grønt i CI før neste starter.
+Alt arbeid skjer på grenen `feature/pilotsett` i `SteinOA/DSSA-restorekit-macmini-m4`, med commit-adresse av typen noreply. Rekkefølgen under er også arbeidsrekkefølgen. Hvert trinn skal være grønt i CI før neste starter.
 
 ### Target Files to Create/Modify
 

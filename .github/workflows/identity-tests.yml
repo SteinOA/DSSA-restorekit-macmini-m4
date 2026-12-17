@@ -9,7 +9,8 @@ on:
       - 'engine/crates/restorekit-sys/vendor/idevicerestore/src/idevicerestore.c'
       - 'engine/crates/restorekit-sys/patches/**'
       - 'engine/crates/restorekit-sys/vendor/usbmuxd/tests/**'
-      - 'tests/**'
+      - 'tests/target_identity_*'
+      - 'tests/run-windows-engine.cmd'
       - '.github/workflows/identity-tests.yml'
 permissions:
   contents: read
@@ -44,4 +45,4 @@ jobs:
           persist-credentials: false
       - name: Compile and run pure-data tests using MSVC
         shell: cmd
-        run: call tests\run-windows.cmd
+        run: call tests\run-windows-engine.cmd

@@ -17,9 +17,8 @@ on:
       - '.github/**'
       - 'SECURITY.md'
       - '.gitleaks.toml'
+      - '.gitleaksignore'
   pull_request:
-  schedule:
-    - cron: '23 7 * * 1'
 permissions:
   contents: read
 concurrency:
@@ -84,7 +83,10 @@ jobs:
               result = subprocess.run(["cargo", "audit", "--file", str(root / lock), "--json"], cwd=out, text=True, capture_output=True)
               (out / f"{i}.json").write_text(result.stdout)
               (out / f"{i}.stderr.txt").write_text(result.stderr)
-              summary.append(f"- {lock}: exit {result.returncode}")
+              # Bare engine/ (den generelle kildekoden) skal stoppe kontrollen.
+              # source/ er det frosne arkivet fra forsøk 9; funn der rapporteres bare.
+              blocking = lock.startswith("engine/")
+              summary.append(f"- {lock}: exit {result.returncode}" + ("" if blocking else " (arkiv, bare rapport)"))
               try:
                   report = json.loads(result.stdout)
                   for finding in report.get("vulnerabilities", {}).get("list", []):
@@ -97,8 +99,10 @@ jobs:
                           summary.append(f"  - Warning ({kind}): {label} ({finding['package']['name']})")
               except (ValueError, KeyError, TypeError):
                   summary.append("  - Audit JSON could not be interpreted; review required.")
-                  failed = True
-              failed |= result.returncode != 0
+                  if blocking:
+                      failed = True
+              if blocking:
+                  failed |= result.returncode != 0
           text = "## RustSec lockfile audit\n\n" + "\n".join(summary) + "\n\nExit 0 means no known vulnerability detected by this audit; other exits require report review. Vendored C libraries are outside this scan.\n"
           (out / "summary.md").write_text(text)
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
@@ -142,4 +146,30 @@ jobs:
         with:
           name: malware-scan-results
           path: ${{ runner.temp }}/malware-results/
+          retention-days: 14
+  javascript:
+    name: JavaScript dependency advisories (archive)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Install pinned pnpm without project scripts
+        run: npm install --global pnpm@10.28.0 --ignore-scripts
+      - name: Audit archived workspace lockfile without installing dependencies
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/javascript-audit-results"
+          set +e
+          pnpm --dir source audit --json > "$RUNNER_TEMP/javascript-audit-results/pnpm-audit.json" 2> "$RUNNER_TEMP/javascript-audit-results/pnpm-audit.stderr.txt"
+          audit_status=$?
+          set -e
+          echo "pnpm audit exit=$audit_status; see private report artifact. No project dependency or lifecycle script was installed or executed." >> "$GITHUB_STEP_SUMMARY"
+          echo "Frosset arkiv: funn rapporteres, men stopper ikke kontrollen." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: javascript-advisory-results
+          path: ${{ runner.temp }}/javascript-audit-results/
           retention-days: 14

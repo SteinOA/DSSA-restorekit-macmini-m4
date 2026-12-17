@@ -1,0 +1,15 @@
+{
+  "scope": "Exact local production parser and existing pure-data fixtures; no PC logs, credentials, keys, certificates or firmware",
+  "files": [
+    {
+      "source": "work/restorekit-source/crates/restorekit-sys/vendor/usbmuxd/src/restore_identity.h",
+      "repository_path": "src/restore_identity.h",
+      "sha256": "1250d07880a7562ae44772fab5fb4f93ffffe763501424a919dd3c3642071099"
+    },
+    {
+      "source": "work/restorekit-source/crates/restorekit-sys/vendor/usbmuxd/tests/restore_identity_fixtures.c",
+      "repository_path": "tests/restore_identity_fixtures.c",
+      "sha256": "869b20bd04431917a23d956dd05c0d58c0c0c2f0553044f5612953c8e02401d3"
+    }
+  ]
+}

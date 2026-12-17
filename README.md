@@ -1,85 +1,80 @@
-# DSSA — Mac mini M4 restore from Windows
+# DSSA Restorekit for Mac mini M4
 
-**A Mac mini M4 restored from Windows, without a second Mac.** On 24 October 2026, **Stein Aune / DSSA** completed a macOS restore on a Mac mini M4 (2024, Mac16,10) with an empty Expand Mac mini 2 TB replacement SSD. The Mac booted into macOS Setup Assistant.
+Med dette verktøyet kan du gjenopprette macOS på en Mac mini M4 fra en Windows-PC, uten å låne en annen Mac. Det er laget for den som har satt inn en ny, tom SSD-modul i Mac-en og må installere macOS på nytt.
 
-The restore installed macOS Sequoia 15.6.1 (24G90), took **10 minutes 55 seconds** excluding preparation and download, and completed all **133 reported checkpoints with result 0**.
+Stein Aune / DSSA gjorde dette 24. oktober 2026 på en Mac mini M4 (2024, Mac16,10) med en tom 2 TB-modul fra Expand Mac mini. Gjenopprettingen av macOS Sequoia 15.6.1 (24G90) tok 10 minutter og 55 sekunder, alle 133 kontrollpunkter endte med resultat 0, og Mac-en startet i oppsettsassistenten.
 
-**[Read the technical procedure](docs/PROCEDURE.md)** · **[Inspect the documented result and source evidence](docs/VERIFIED-CASE.md)**
+Verktøyet bygger på [RestoreKit](https://github.com/fcjr/restorekit) av Frank Chiarulli Jr. og libimobiledevice. Rettelsene fra DSSA gjelder USB-overgangene i Windows, streng kontroll av hvilken Mac som gjenopprettes, og den lokale tilkoblingen i siste fase av gjenopprettingen.
 
-This repository contains the generalized source for further technical work. The successful physical case used the original device-specific build; the generalized build still needs its own hardware validation.
+## Les dette først
 
-## How the two repositories fit together
+**Gjenopprettingen sletter alt på SSD-en som sitter i Mac-en.** Den er laget for en tom erstatningsmodul. Den kan ikke klone eller redde data.
 
-| Repository | Purpose |
-| --- | --- |
-| This repository: `DSSA-Mac-mini-M4-Restore` | Main entry point: generalized source, build instructions, technical procedure and selected evidence of the successful case. |
-| [Original restore archive](https://github.com/SteinOA/DSSA-restorekit-macmini-m4) | Original device-specific executable, detailed operational records and history of the successful attempt. |
+Gjør dette før du slår av Mac-en og bytter SSD:
 
-The main evidence is included here, with references to exact files and a fixed revision of the original archive. Readers do not need access to that archive to read the procedure or the included evidence. Archive links require access while that repository is private.
+1. Ta sikkerhetskopi, og kontroller at du kan lese den.
+2. Kontroller at du kjenner e-postadressen til Apple-kontoen og kan logge inn.
+3. Slå av Finn Mac: Systeminnstillinger → navnet ditt → iCloud → Se alle → Finn Mac. Aktiveringslås følger Mac-en og Apple-kontoen. Verken SSD-bytte eller dette verktøyet kan omgå den. Les mer hos [Apple](https://support.apple.com/en-ie/102541).
+4. Følg [leverandørens veiledning](https://expandmacmini.com/pages/diy-guide) for demontering og montering. Vanlige NVMe-disker for PC passer ikke i Mac-ens modulplass.
 
-**Security review required:** dependency scans report known advisory matches. Read the [actual scan results and remaining work](docs/SECURITY-REVIEW-2026-10-25.md) before building or distributing a new customer release.
+Legg aldri passord inn i verktøyet eller i dette repoet.
 
-## Before opening the Mac: backup, Activation Lock, and data loss
+## Hva som finnes her
 
-**This procedure is intended to restore macOS onto an empty replacement SSD. It is not a data-preserving upgrade, cloning tool, or data-recovery procedure. A complete DFU restore erases all data on the target Mac's installed SSD. If the original SSD is installed as the target, its data will also be erased. Back up and verify anything you need before shutting down or replacing the SSD.**
+Repoet har to deler:
 
-The [supplier's DIY guide](https://expandmacmini.com/pages/diy-guide) warns that the procedure erases all data on the Mac mini and that data on the original SSD will be inaccessible after replacement and completion of the restore. Do not rely on reinstalling the original SSD as a backup or as a way to recover Apple Account details.
+| Mappe | Hva det er | Hvem det er for |
+| --- | --- | --- |
+| `engine/` | Den generelle kildekoden. Du velger selv hvilken Mac som skal gjenopprettes, for hver kjøring. | Den som vil bygge og prøve på sin egen Mac |
+| `source/`, `bin/`, `ops/`, `results/` | Programmet og kildekoden som ble brukt 24. oktober 2026, med resultatene. Programmet godtar bare den ene Mac-en det ble laget for. | Dokumentasjon av forsøket som lyktes |
 
-Before opening the Mac, the supplier instructs the owner to know the exact Apple Account email address and to sign out in System Settings. Confirm privately that you can sign in to that account; never send passwords to the supplier or include them in the repository.
+Den generelle utgaven er bygget og testet med programvaretester, men den er ennå ikke brukt til en fysisk gjenoppretting. Det finnes ingen ferdig installasjonspakke som gjør alt med ett klikk. En enkel Windows-veiviser er neste mål.
 
-[Apple explains Activation Lock and how to disable it](https://support.apple.com/en-ie/102541): turn off Find My Mac in System Settings → your name → iCloud → See All → Find My Mac, authenticating yourself when requested. Activation Lock is separate from FileVault disk encryption. The cited supplier guide does not state that FileVault must be disabled. SSD replacement and this restore tooling cannot bypass Activation Lock.
+## Slik prøver du på din egen Mac
 
-Complete these checks before shutting down and dismantling the Mac.
+Dette krever at du kan bygge Windows-programmer fra kildekode og lese USB-identiteter. Les hele [prosedyren](docs/PROCEDURE.md) før du kobler til Mac-en.
 
-Engineering source and documentation, maintained by **Stein Aune / DSSA**.
+1. Les [startveiledningen](docs/START-HERE.md). Der står det hva som er vist, og hva som gjenstår.
+2. Bygg `engine/` etter [byggeveiledningen](docs/BUILD.md). Du trenger MSYS2 UCRT64 og Rust for Windows GNU. Kjør testene som ikke trenger Mac-en, først.
+3. Last ned macOS-firmware (IPSW) fra Apple, og kontroller kontrollsummen. Firmwaren som ble brukt, står i [firmwaremetadata](docs/firmware-metadata.json).
+4. Finn begge identitetene til Mac-en (`--ecid` og `--target-soc-ecid`), og kontroller at de hører til samme Mac. Verktøyet finner dem ikke automatisk ennå.
+5. Klargjør driveren for siste fase (PID 1905) på PC-en. Planen for installasjon og opprydding må gjennomgås for hver PC. Bruk ikke den gamle, brede kommandoen `setup-driver`.
+6. Sett Mac-en i DFU, og kjør én gjenoppretting mens du følger med.
+7. Kontroller at Mac-en starter i oppsettsassistenten og viser riktig lagringsplass. Fjern deretter den midlertidige driveren og sertifikattilliten fra PC-en, også hvis forsøket feilet.
 
-## For developers and technically experienced users
+Skriv ned kildeversjonen, kontrollsummen for programmet, Windows-versjonen, Mac-modellen, modulen, firmwaren og resultatet. Hold identiteter og logger med serienumre private.
 
-**[Start here](docs/START-HERE.md)** for the reading order and the path from source review to an operator-assisted hardware test. The detailed engineering documentation is retained:
+Bare Mac mini M4 (Mac16,10) med macOS 15.6.1 er prøvd. M4 Pro, Mac Studio, andre kapasiteter og andre macOS-versjoner er ikke prøvd.
 
-| Document | What it covers |
-| --- | --- |
-| [Technical procedure](docs/PROCEDURE.md) | Preparation, firmware verification, target/driver prerequisites, DFU, CLI invocation, outcome checks and cleanup. |
-| [Build instructions](docs/BUILD.md) | MSYS2 UCRT64, Rust GNU host toolchain, native build configuration, release build command and pure-data tests. |
-| [Technical notes](docs/TECHNICAL-NOTES.md) | Apple-native USB drivers, PID1905 WinUSB transport, native C mux routing, identity parsing and USB-mode transitions. |
-| [Validation](docs/VALIDATION.md) | Which executable or source revision was tested, compiler/runtime coverage, guard tests and the limits of each result. |
-| [Verified hardware case](docs/VERIFIED-CASE.md) | Machine, storage module, Apple Devices version, firmware, restore outcome and cleanup from the successful case. |
-| [Engineering evidence](evidence/engineering-validation.json) | Source blob IDs, executable hash, build/test exit codes and recorded toolchain findings. |
-| [Guided Windows package](docs/STORAGE-TEST-AND-USER-PACKAGE.md) | The proposed user-facing application and the separate post-restore storage measurements. |
+## Forsøket som lyktes
 
-The generalized CLI takes an explicit controller ECID and target SoC ECID for each run; the operator must verify that both belong to the same Mac. Read the build instructions and technical notes before attempting a hardware test. Automatic target discovery and driver deployment/cleanup are still development tasks.
+- [Hvordan det ble gjort](docs/FREMGANGSMATE.md), trinn for trinn
+- [Resultatet](docs/FORSOK9-RESULTAT.txt) og [kontrollpunktene](results/attempt9-restore-result.json)
+- [Maskin, modul og firmware](docs/VERIFIED-CASE.md)
+- [Rettelsen av den lokale porten](docs/NATIVE-PORT-RETTELSE.txt)
+- [Bygging av det opprinnelige programmet](docs/BUILD-ARCHIVE.md)
 
-A future Windows wizard would guide less experienced users through the same sequence. The technical source, evidence and build instructions remain useful independently of that interface.
+Programmet ligger i `bin/windows-x64/restorekit.exe` med SHA256 `B59206BC8E7046FF696A87DF029BD919BCD6659E06E82D11DD940F67126D2F93`. Det godtar bare den opprinnelige Mac-en og er ikke ment for andre maskiner.
 
-## What is being shared
+Etter forsøket ble den midlertidige driverpakken, sertifikattilliten og den private nøkkelen fjernet fra PC-en. Apples drivere og tjeneste ble beholdt, og antivirus og manipuleringsbeskyttelse var slått på. Oppryddingen er dokumentert i [results/attempt9-final-cleanup.json](results/attempt9-final-cleanup.json).
 
-This source package supports technical evaluation by developers, experienced users and SSD suppliers. It builds on [RestoreKit](https://github.com/fcjr/restorekit) and the libimobiledevice stack. DSSA's work addresses the Windows USB-mode transitions, strict restore identity handling and native private-mux connection used in this particular case. Existing upstream work and licenses are retained.
+`archives/source-snapshot.zip` er en bytenøyaktig kopi av kildekoden i `source/`. Kontrollsummene står i `source-manifest.json`.
 
-- `engine/`: flattened source, including the required native libraries.
-- `docs/TECHNICAL-NOTES.md`: the fixes and their limits.
-- `docs/VALIDATION.md`: evidence separated by tested artifact and test environment.
-- `docs/BUILD.md`: build and pure-data test instructions.
-- `evidence/`: compact results without device serials, ECIDs or PC inventories.
-- `tests/` and `.github/workflows/`: synthetic identity tests; no physical restore in CI.
+## Mer teknisk stoff
 
-The original successful build was restricted to one owner's device. This new evaluation source replaces those personal values with an explicit per-run target policy. **The new generalized source has not been used for a physical restore.** The earlier hardware success does not validate it on additional PCs or Macs.
+- [Tekniske notater](docs/TECHNICAL-NOTES.md): Apples USB-drivere, WinUSB i siste fase, tilkoblingen og identitetskontrollen
+- [Hva testene viser](docs/VALIDATION.md), og hva de ikke viser
+- [Diskmåling og planen for en Windows-pakke](docs/STORAGE-TEST-AND-USER-PACKAGE.md)
+- [Bevis i maskinlesbar form](evidence/)
 
-## Evaluation boundary
+## Sikkerhet
 
-Target: **Mac mini M4, Mac16,10**, with the firmware version above. M4 Pro, Mac Studio/Ultra, other capacities and other macOS versions have not been validated by DSSA.
+Skanningene har funnet kjente sårbarheter i avhengigheter. Les [gjennomgangen](docs/SECURITY-REVIEW-2026-10-25.md) [avklaringen for arkivet](docs/SECURITY-TRIAGE-2026-10-26.md) og [vurderingen av engine/](docs/SECURITY-TRIAGE-ENGINE-2026-10-26.md) før du bygger eller deler en pakke. Sikkerhetsfeil meldes privat etter [sikkerhetspolicyen](SECURITY.md), ikke som offentlige saker.
 
-This is an engineering pilot, not a consumer installer. It does not include a ready-to-install driver package, a signing certificate, a private key, a firmware image or the original personalized executable. Windows driver deployment, cleanup after interruptions and first-use behavior on other PCs still need product testing. Read the technical notes before running any restore command: restore erases the target Mac.
+Kontrollene kjører ved endringer og pull requests. Funn i `engine/` stopper kontrollen. Funn i den frosne koden i `source/` blir rapportert, men stopper den ikke, siden den koden ikke skal endres. Se [kontrollenes omfang](docs/SECURITY-CHECKS.md) og [resultatene i GitHub Actions](https://github.com/SteinOA/DSSA-restorekit-macmini-m4/actions).
 
-The original device-specific build and operational history are maintained in a separate archive. This repository contains the generalized source and compact evidence. There is no automatic release or publication workflow.
+## Lisens
 
-## Credits and licensing
+RestoreKit er lisensiert under Apache-2.0, se [LICENSE.upstream](LICENSE.upstream) og [source/LICENSE](source/LICENSE). Windows-programmer som lenker inn usbmuxd statisk, blir samlede verk under GPL-3.0, se [LICENSE](LICENSE) og [NOTICE](NOTICE). Hvert bibliotek har sin egen lisensfil i kildemappen. DSSA-navnet erstatter ikke opphavsretten til de opprinnelige forfatterne.
 
-RestoreKit is by Frank Chiarulli Jr. (`fcjr`). See [NOTICE](NOTICE), [the original notice](engine/NOTICE), and the license files retained with every native dependency. RestoreKit's source is Apache-2.0; Windows executables statically linking usbmuxd are combined works conveyed under GPL-3.0. DSSA branding does not replace upstream copyrights. No compiled executable is distributed in this evaluation package.
-
-## Post-restore storage test and beginner package
-
-[One storage measurement session and proposed guided Windows package](docs/STORAGE-TEST-AND-USER-PACKAGE.md) records the installed 2 TB Expand Mac mini module, all three measured disks and the limits of the test. A beginner-friendly package with a complete guide is a product goal, not an already validated one-click installer; other SSD modules remain unverified.
-
-## Security reporting and checks
-
-See the [security policy](SECURITY.md), [scan coverage and limitations](docs/SECURITY-CHECKS.md), and actual [GitHub Actions results](https://github.com/SteinOA/DSSA-Mac-mini-M4-Restore/actions). Configured checks are not evidence of a clean result. Dependency updates are proposed in pull requests and are not automatically merged.
+Tidligere lå dokumentasjonen og den generelle kildekoden i [DSSA-Mac-mini-M4-Restore](https://github.com/SteinOA/DSSA-Mac-mini-M4-Restore). Det repoet er slått sammen med dette, og historikken er tatt vare på.
